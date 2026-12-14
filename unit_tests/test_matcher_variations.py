@@ -29,7 +29,12 @@ warnings.filterwarnings(
 from panoptica import Panoptica_Evaluator, InputType
 from panoptica.utils.segmentation_class import SegmentationClassGroups
 from panoptica.instance_approximator import ConnectedComponentsInstanceApproximator
-from panoptica.instance_matcher import NaiveThresholdMatching, MaxBipartiteMatching
+from panoptica.instance_matcher import (
+    NaiveThresholdMatching,
+    MaxBipartiteMatching,
+    MaximizeMergeMatching,
+)
+from panoptica.metrics import Metric
 from panoptica.utils.label_group import LabelPartGroup
 from unit_tests.unit_test_utils import (
     case_simple_identical,
@@ -742,3 +747,98 @@ class Test_MultiPart_Matcher_Variations(BaseMatcherTest):
             self.get_part_groups(),
             "part",
         )
+
+
+class Test_Matcher_Metric_Direction(unittest.TestCase):
+    """Matchers must treat lower scores as better for metrics like ASSD."""
+
+    def setUp(self) -> None:
+        disable_citation_reminder()
+        return super().setUp()
+
+    def _evaluate(self, matcher, pred, ref):
+        evaluator = Panoptica_Evaluator(
+            expected_input=InputType.UNMATCHED_INSTANCE,
+            instance_matcher=matcher,
+            instance_metrics=[Metric.ASSD],
+        )
+        return evaluator.evaluate(pred, ref)["ungrouped"]
+
+    def _close_and_far_predictions(self):
+        # one reference, two overlapping predictions: 1 is close, 2 is far
+        ref = np.zeros((40, 40), np.uint16)
+        pred = ref.copy()
+        ref[10:30, 10:20] = 1
+        pred[10:29, 10:20] = 1
+        pred[25:38, 15:25] = 2
+        return pred, ref
+
+    def test_max_bipartite_prefers_lower_distance(self):
+        pred, ref = self._close_and_far_predictions()
+        result = self._evaluate(
+            MaxBipartiteMatching(matching_metric=Metric.ASSD, matching_threshold=10.0),
+            pred,
+            ref,
+        )
+        expected = Metric.ASSD(
+            reference_arr=ref,
+            prediction_arr=pred,
+            pred_instance_idx=1,
+            ref_instance_idx=1,
+        )
+        self.assertEqual(result.tp, 1)
+        self.assertEqual(result.fp, 1)
+        self.assertAlmostEqual(result.sq_assd, expected)
+
+    def test_max_bipartite_matches_distance_above_one(self):
+        # A valid match with an ASSD above 1 must still count as a match
+        ref = np.zeros((50, 40), np.uint16)
+        pred = ref.copy()
+        ref[5:35, 10:20] = 1
+        pred[11:41, 10:20] = 1  # shifted 6 voxels: ASSD ~1.45
+        expected = Metric.ASSD(reference_arr=ref, prediction_arr=pred)
+        self.assertGreater(expected, 1.0)
+        result = self._evaluate(
+            MaxBipartiteMatching(matching_metric=Metric.ASSD, matching_threshold=10.0),
+            pred,
+            ref,
+        )
+        self.assertEqual(result.tp, 1)
+        self.assertAlmostEqual(result.sq_assd, expected)
+
+    def test_maximize_merge_rejects_worse_distance(self):
+        pred, ref = self._close_and_far_predictions()
+        result = self._evaluate(
+            MaximizeMergeMatching(matching_metric=Metric.ASSD, matching_threshold=10.0),
+            pred,
+            ref,
+        )
+        expected = Metric.ASSD(
+            reference_arr=ref,
+            prediction_arr=pred,
+            pred_instance_idx=1,
+            ref_instance_idx=1,
+        )
+        # merging the far prediction would make the ASSD worse, so it stays a FP
+        self.assertEqual(result.tp, 1)
+        self.assertEqual(result.fp, 1)
+        self.assertAlmostEqual(result.sq_assd, expected)
+
+    def test_maximize_merge_accepts_better_distance(self):
+        # the reference is split into two predicted halves; merging them lowers the ASSD
+        ref = np.zeros((40, 40), np.uint16)
+        pred = ref.copy()
+        ref[5:35, 10:20] = 1
+        pred[5:20, 10:20] = 1
+        pred[20:35, 10:22] = 2
+        result = self._evaluate(
+            MaximizeMergeMatching(matching_metric=Metric.ASSD, matching_threshold=3.0),
+            pred,
+            ref,
+        )
+        expected = Metric.ASSD(
+            reference_arr=ref, prediction_arr=(pred > 0).astype(np.uint16)
+        )
+        self.assertEqual(result.tp, 1)
+        self.assertEqual(result.fp, 0)
+        self.assertAlmostEqual(result.sq_assd, expected)

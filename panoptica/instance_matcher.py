@@ -401,12 +401,14 @@ class MaxBipartiteMatching(ThresholdBasedMatching):
         )
 
         # Create cost matrix for bipartite matching
-        cost_matrix = self._create_cost_matrix(
+        cost_matrix, valid = self._create_cost_matrix(
             ref_labels, pred_labels, mm_pairs, matching_threshold
         )
 
         # Apply maximum bipartite graph matching
-        labelmap = self._solve_bipartite_matching(cost_matrix, ref_labels, pred_labels)
+        labelmap = self._solve_bipartite_matching(
+            cost_matrix, valid, ref_labels, pred_labels
+        )
 
         return labelmap
 
@@ -416,18 +418,20 @@ class MaxBipartiteMatching(ThresholdBasedMatching):
         pred_labels: list[int],
         mm_pairs: list[tuple[float, tuple[int, int]]],
         matching_threshold: float,
-    ) -> np.ndarray:
-        """Create cost matrix for bipartite matching."""
+    ) -> tuple[np.ndarray, np.ndarray]:
+        """Create cost matrix for bipartite matching.
+
+        Returns the cost matrix (lower is better) and a boolean matrix marking the
+        pairs that beat the matching threshold.
+        """
         # Create label to index mappings
         ref_label_to_index = {label: i for i, label in enumerate(ref_labels)}
         pred_label_to_index = {label: i for i, label in enumerate(pred_labels)}
 
-        # Initialize cost matrix with high default cost
-        small_number = 1e-6
-        default_cost = 1.0 + small_number
-        cost_matrix = np.ones((len(ref_labels), len(pred_labels))) * default_cost
-
-        # Fill in known costs for overlapping instances
+        # Known costs for overlapping instances. For metrics where lower is better
+        # (e.g. ASSD) the score itself is the cost; for metrics where higher is better
+        # (e.g. IoU, with scores in [0, 1]) the cost is 1 - score.
+        costs: dict[tuple[int, int], float] = {}
         for matching_score, (ref_label, pred_label) in mm_pairs:
             if not self._matching_metric.score_beats_threshold(
                 matching_score,
@@ -438,12 +442,29 @@ class MaxBipartiteMatching(ThresholdBasedMatching):
 
             ref_idx = ref_label_to_index[ref_label]
             pred_idx = pred_label_to_index[pred_label]
-            cost_matrix[ref_idx, pred_idx] = 1.0 - matching_score
+            costs[(ref_idx, pred_idx)] = (
+                matching_score
+                if self._matching_metric.decreasing
+                else 1.0 - matching_score
+            )
 
-        return cost_matrix
+        # Pairs that cannot match get a cost above every known cost
+        small_number = 1e-6
+        default_cost = max([1.0, *costs.values()]) + small_number
+        cost_matrix = np.full((len(ref_labels), len(pred_labels)), default_cost)
+        valid = np.zeros(cost_matrix.shape, dtype=bool)
+        for (ref_idx, pred_idx), cost in costs.items():
+            cost_matrix[ref_idx, pred_idx] = cost
+            valid[ref_idx, pred_idx] = True
+
+        return cost_matrix, valid
 
     def _solve_bipartite_matching(
-        self, cost_matrix: np.ndarray, ref_labels: list[int], pred_labels: list[int]
+        self,
+        cost_matrix: np.ndarray,
+        valid: np.ndarray,
+        ref_labels: list[int],
+        pred_labels: list[int],
     ) -> InstanceLabelMap:
         """Solve the bipartite matching problem and return labelmap."""
         from scipy.optimize import linear_sum_assignment
@@ -452,7 +473,7 @@ class MaxBipartiteMatching(ThresholdBasedMatching):
         labelmap = InstanceLabelMap()
 
         for i, j in zip(row_indices, col_indices):
-            if cost_matrix[i, j] < 1.0:  # Valid match
+            if valid[i, j]:  # pair beats the matching threshold
                 ref_label = ref_labels[i]
                 pred_label = pred_labels[j]
                 labelmap.add_labelmap_entry(int(pred_label), int(ref_label))
@@ -470,7 +491,7 @@ class MaxBipartiteMatching(ThresholdBasedMatching):
 
 class MaximizeMergeMatching(ThresholdBasedMatching):
     """
-    Instance matching algorithm that performs many-to-one matching based on metric. Will merge if combined instance metric is greater than individual one. Only matches if at least a single instance exceeds the threshold.
+    Instance matching algorithm that performs many-to-one matching based on metric. Will merge if the combined instance metric is better than the individual one (higher, or lower for metrics where lower is better). Only matches if at least a single instance exceeds the threshold.
 
     Attributes:
         matching_metric (Metric): The metric to be used for matching.
@@ -525,7 +546,12 @@ class MaximizeMergeMatching(ThresholdBasedMatching):
                 new_score = self.new_combination_score(
                     pred_labels_, pred_label, ref_label, unmatched_instance_pair
                 )
-                if new_score > score_ref[ref_label]:
+                improved = (
+                    new_score < score_ref[ref_label]
+                    if self._matching_metric.decreasing
+                    else new_score > score_ref[ref_label]
+                )
+                if improved:
                     labelmap.add_labelmap_entry(pred_label, ref_label)
                     score_ref[ref_label] = new_score
             elif self._matching_metric.score_beats_threshold(
