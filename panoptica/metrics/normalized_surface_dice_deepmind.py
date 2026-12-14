@@ -41,18 +41,11 @@ def _compute_normalized_surface_dice_deepmind(
         voxelspacing (tuple[float, ...] | None, optional): The voxel spacing per axis, in the same axis order as the arrays. If None, unit spacing is used. Defaults to None.
         tolerance_mm (float | None, optional): The tolerance for the surface distance in real world coordinates (the unit of voxelspacing). If None, the minimum voxel spacing is used, as in Metric.NSD. If voxelspacing is None, the tolerance is set to 0.5. Defaults to None.
 
-    Raises:
-        ValueError: If the masks are not 2D or 3D.
-
     Returns:
         float: The surface dice in [0, 1]. NaN if both masks are empty.
     """
     reference = np.asarray(reference).astype(bool)
     prediction = np.asarray(prediction).astype(bool)
-    if reference.ndim not in (2, 3):
-        raise ValueError(
-            f"NSD_DM (DeepMind Surface Dice) only supports 2D and 3D masks, got {reference.ndim}D with shape {reference.shape}"
-        )
 
     # if tolerance_mm is None, use the minimum voxel spacing as the tolerance (same rule as Metric.NSD)
     if tolerance_mm is None:

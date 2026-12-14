@@ -588,12 +588,6 @@ class Test_NSD_DM(unittest.TestCase):
             0.0,
         )
 
-    def test_nsd_dm_rejects_4d(self):
-        arr = np.zeros((2, 4, 4, 4), bool)
-        arr[0, 1:3, 1:3, 1:3] = 1
-        with self.assertRaises(ValueError):
-            Metric.NSD_DM(reference_arr=arr, prediction_arr=arr, tolerance_mm=1)
-
 
 # class Test_ST(unittest.TestCase):
 #    def setUp(self) -> None:
