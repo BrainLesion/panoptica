@@ -337,6 +337,22 @@ class Test_Panoptica_Evaluator(unittest.TestCase):
         self.assertAlmostEqual(result.sq_nsd, expected)
         self.assertAlmostEqual(result.global_bin_nsd, expected)
 
+    def test_metric_kwargs_nsd_threshold_voxelspacing(self):
+        # The threshold is in the unit of voxelspacing, for instance and global metrics
+        a, b = self._metric_kwargs_arrays()
+        voxelspacing = (0.5, 0.5)
+        expected = Metric.NSD(
+            reference_arr=a, prediction_arr=b, voxelspacing=voxelspacing, threshold=2.0
+        )
+
+        evaluator = self._metric_kwargs_evaluator(
+            {Metric.NSD: {"threshold": 2.0}}, [Metric.NSD]
+        )
+        result = evaluator.evaluate(b, a, voxelspacing=voxelspacing)["ungrouped"]
+        self.assertEqual(result.tp, 1)
+        self.assertAlmostEqual(result.sq_nsd, expected)
+        self.assertAlmostEqual(result.global_bin_nsd, expected)
+
     def test_metric_kwargs_connectivity(self):
         # Connectivity changes the border of curved shapes (not of rectangles)
         yy, xx = np.mgrid[:50, :50]
