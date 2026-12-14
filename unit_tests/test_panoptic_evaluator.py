@@ -250,6 +250,56 @@ class Test_Panoptica_Evaluator(unittest.TestCase):
         self.assertEqual(result.pq, 0.0)
         self.assertEqual(result.sq_assd, np.inf)
 
+    def test_global_metrics_use_voxelspacing(self):
+        a = np.zeros([50, 50], dtype=np.uint16)
+        b = a.copy().astype(a.dtype)
+        a[20:40, 10:20] = 1
+        b[18:35, 12:22] = 1
+        voxelspacing = (2.0, 0.5)
+
+        evaluator = Panoptica_Evaluator(
+            expected_input=InputType.SEMANTIC,
+            instance_approximator=ConnectedComponentsInstanceApproximator(),
+            instance_matcher=NaiveThresholdMatching(),
+            instance_metrics=[Metric.DSC],
+            global_metrics=[Metric.ASSD, Metric.HD95, Metric.NSD],
+        )
+
+        result = evaluator.evaluate(b, a, voxelspacing=voxelspacing)["ungrouped"]
+        for metric in (Metric.ASSD, Metric.HD95, Metric.NSD):
+            with self.subTest(metric=metric.name):
+                expected = metric(
+                    reference_arr=a, prediction_arr=b, voxelspacing=voxelspacing
+                )
+                self.assertAlmostEqual(
+                    getattr(result, f"global_bin_{metric.name.lower()}"), expected
+                )
+
+    def test_global_metrics_default_voxelspacing(self):
+        a = np.zeros([50, 50], dtype=np.uint16)
+        b = a.copy().astype(a.dtype)
+        a[20:40, 10:20] = 1
+        b[18:35, 12:22] = 1
+
+        evaluator = Panoptica_Evaluator(
+            expected_input=InputType.SEMANTIC,
+            instance_approximator=ConnectedComponentsInstanceApproximator(),
+            instance_matcher=NaiveThresholdMatching(),
+            instance_metrics=[Metric.DSC],
+            global_metrics=[Metric.ASSD, Metric.HD95, Metric.NSD],
+        )
+
+        # Without voxelspacing, unit spacing is used, as for instance metrics
+        result = evaluator.evaluate(b, a)["ungrouped"]
+        for metric in (Metric.ASSD, Metric.HD95, Metric.NSD):
+            with self.subTest(metric=metric.name):
+                expected = metric(
+                    reference_arr=a, prediction_arr=b, voxelspacing=(1.0, 1.0)
+                )
+                self.assertAlmostEqual(
+                    getattr(result, f"global_bin_{metric.name.lower()}"), expected
+                )
+
     def test_pred_empty(self):
         a = np.zeros([50, 50], np.uint16)
         b = a.copy()
