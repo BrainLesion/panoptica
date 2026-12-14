@@ -91,7 +91,7 @@ with $S_X$ and $S_Y$ being the surfaces of $X$ and $Y$, $d(s, S)$ the distance f
 
 Represents the fraction of both surfaces that lies within the tolerance $\tau$ of the other surface. The surface is made of surface elements ("surfels"): every 2x2 (2D) or 2x2x2 (3D) voxel neighbourhood the boundary passes through contributes one surfel, located between voxels, whose length or area in physical units comes from a marching-squares / marching-cubes lookup table. Weighting by area makes the metric robust to anisotropic voxels and staircase boundaries.
 
-- Supports 2D and 3D masks only.
+- Supports 2D and 3D masks only, as DeepMind's method is defined for these. Panoptica passes `LabelPartGroup` (part label) data to spatial metrics as one-hot arrays with an extra label axis, so for 3D part-label data `NSD_DM` raises a `ValueError`; 2D part-label data works.
 - Distances and areas use `voxelspacing`, which must be given in the same axis order as the arrays.
 - The tolerance $\tau$ (`tolerance_mm`, in the unit of `voxelspacing`) defaults to the minimum voxel spacing, or 0.5 if no voxel spacing is given. It can be changed when calling the metric directly, e.g. `Metric.NSD_DM(ref, pred, voxelspacing=(0.5, 0.5, 2.0), tolerance_mm=1.0)`.
 
