@@ -23,6 +23,9 @@ from panoptica.metrics.iou import _compute_instance_iou
 from panoptica.metrics.normalized_surface_dice import (
     _compute_instance_normalized_surface_dice,
 )
+from panoptica.metrics.normalized_surface_dice_deepmind import (
+    _compute_instance_normalized_surface_dice_deepmind,
+)
 from panoptica.metrics.relative_absolute_volume_error import (
     _compute_instance_relative_volume_error,
 )
@@ -230,6 +233,13 @@ class Metric(_Enum_Compare):
         False,
         True,
         _compute_instance_normalized_surface_dice,
+    )
+    NSD_DM = _Metric(
+        "NSD_DM",
+        "Normalized Surface Dice (DeepMind)",
+        False,
+        True,
+        _compute_instance_normalized_surface_dice_deepmind,
     )
 
     def __call__(

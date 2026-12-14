@@ -250,6 +250,48 @@ class Test_Panoptica_Evaluator(unittest.TestCase):
         self.assertEqual(result.pq, 0.0)
         self.assertEqual(result.sq_assd, np.inf)
 
+    def test_simple_evaluation_NSD_DM_anisotropic(self):
+        a = np.zeros([50, 50], dtype=np.uint16)
+        b = a.copy().astype(a.dtype)
+        a[20:40, 10:20] = 1
+        b[20:35, 10:20] = 2
+        voxelspacing = (2.0, 0.5)
+
+        evaluator = Panoptica_Evaluator(
+            expected_input=InputType.SEMANTIC,
+            instance_approximator=ConnectedComponentsInstanceApproximator(),
+            instance_matcher=NaiveThresholdMatching(),
+            instance_metrics=[Metric.NSD_DM],
+        )
+
+        result = evaluator.evaluate(b, a, voxelspacing=voxelspacing)["ungrouped"]
+        self.assertEqual(result.tp, 1)
+        # The evaluator crops each instance pair before computing the metric; the
+        # result must equal the metric computed directly on the full arrays.
+        expected = Metric.NSD_DM(
+            reference_arr=a != 0, prediction_arr=b != 0, voxelspacing=voxelspacing
+        )
+        self.assertAlmostEqual(result.sq_nsd_dm, expected)
+        self.assertGreater(result.sq_nsd_dm, 0.0)
+        self.assertLess(result.sq_nsd_dm, 1.0)
+
+    def test_simple_evaluation_NSD_DM_no_match(self):
+        a = np.zeros([50, 50], dtype=np.uint16)
+        b = a.copy().astype(a.dtype)
+        a[20:40, 10:20] = 1
+        b[5:10, 30:40] = 1
+
+        evaluator = Panoptica_Evaluator(
+            expected_input=InputType.SEMANTIC,
+            instance_approximator=ConnectedComponentsInstanceApproximator(),
+            instance_matcher=NaiveThresholdMatching(),
+            instance_metrics=[Metric.NSD_DM],
+        )
+
+        result = evaluator.evaluate(b, a)["ungrouped"]
+        self.assertEqual(result.tp, 0)
+        self.assertEqual(result.sq_nsd_dm, 0.0)
+
     def test_pred_empty(self):
         a = np.zeros([50, 50], np.uint16)
         b = a.copy()

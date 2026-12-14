@@ -52,6 +52,7 @@ _INSTANCE_METRIC_SPECS: list[tuple[Metric, str, bool]] = [
     (Metric.HD, "Hausdorff Distance", False),
     (Metric.HD95, "Hausdorff Distance 95", False),
     (Metric.NSD, "Normalized Surface Dice", False),
+    (Metric.NSD_DM, "Normalized Surface Dice (DeepMind)", False),
 ]
 
 
@@ -292,6 +293,7 @@ class PanopticaResult:
         self.global_bin_hd: float
         self.global_bin_hd95: float
         self.global_bin_nsd: float
+        self.global_bin_nsd_dm: float
         # endregion
 
         ##################

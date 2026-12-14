@@ -25,6 +25,10 @@ from panoptica.metrics.assd import _distance_transform_edt
 
 # Metrics that are pure reductions of the directional surface-distance pair.
 SURFACE_DISTANCE_METRIC_NAMES = frozenset({"ASSD", "HD", "HD95", "NSD"})
+# NSD_DM (DeepMind Surface Dice) is a surface metric too, but is intentionally NOT
+# listed: it uses surfel-area-weighted distances on DeepMind's voxel-corner surface,
+# which cannot be derived from this voxel-border pair. It runs through its own
+# metric function instead.
 
 
 def _surface_distance_pair(

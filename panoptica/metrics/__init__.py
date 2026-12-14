@@ -33,6 +33,10 @@ from panoptica.metrics.normalized_surface_dice import (
     _compute_instance_normalized_surface_dice,
     _compute_normalized_surface_dice,
 )
+from panoptica.metrics.normalized_surface_dice_deepmind import (
+    _compute_instance_normalized_surface_dice_deepmind,
+    _compute_normalized_surface_dice_deepmind,
+)
 from panoptica.metrics.iou import _compute_instance_iou, _compute_iou
 from panoptica.metrics.metrics import (
     Evaluation_List_Metric,
