@@ -293,7 +293,7 @@ class NaiveThresholdMatching(ThresholdBasedMatching):
 
     Attributes:
         matching_metric (Metric): The metric used for matching.
-        matching_threshold (float): The threshold for matching instances.
+        matching_threshold (float): The threshold for matching instances. For distance-based matching metrics (e.g., ASSD, HD, HD95, CEDI), it is a distance in the unit of voxelspacing.
         allow_many_to_one (bool): Whether to allow many-to-one matching.
     """
 
@@ -309,7 +309,7 @@ class NaiveThresholdMatching(ThresholdBasedMatching):
 
         Args:
             matching_metric (Metric): The metric used for matching.
-            matching_threshold (float): The threshold for matching instances.
+            matching_threshold (float): The threshold for matching instances. For distance-based matching metrics (ASSD, HD, HD95, CEDI), it is a distance in the unit of voxelspacing.
             allow_many_to_one (bool): Whether to allow many-to-one matching.
             strict_threshold (bool): If True, a candidate must strictly beat the
                 threshold (``>`` instead of ``>=``), so e.g. ``matching_threshold=0``
@@ -332,7 +332,7 @@ class NaiveThresholdMatching(ThresholdBasedMatching):
         Args:
             unmatched_instance_pair (UnmatchedInstancePair): The unmatched instance pair to be matched.
             context (Optional[MatchingContext]): The matching context.
-            matching_threshold (float): The threshold for matching instances.
+            matching_threshold (float): The threshold for matching instances. For distance-based matching metrics (ASSD, HD, HD95, CEDI), it is a distance in the unit of voxelspacing.
             **kwargs: Additional keyword arguments.
 
         Returns:
@@ -396,7 +396,7 @@ class MaxBipartiteMatching(ThresholdBasedMatching):
         Args:
             unmatched_instance_pair (UnmatchedInstancePair): The unmatched instance pair to be matched.
             context (Optional[MatchingContext]): The matching context.
-            matching_threshold (float): The threshold for matching instances.
+            matching_threshold (float): The threshold for matching instances. For distance-based matching metrics (ASSD, HD, HD95, CEDI), it is a distance in the unit of voxelspacing.
             **kwargs: Additional keyword arguments.
 
         Returns:
@@ -487,7 +487,7 @@ class MaximizeMergeMatching(ThresholdBasedMatching):
 
     Attributes:
         matching_metric (Metric): The metric to be used for matching.
-        matching_threshold (float): The threshold for matching instances.
+        matching_threshold (float): The threshold for matching instances. For distance-based matching metrics (ASSD, HD, HD95, CEDI), it is a distance in the unit of voxelspacing.
     """
 
     def _match_instances(  # type: ignore[override]
@@ -504,7 +504,7 @@ class MaximizeMergeMatching(ThresholdBasedMatching):
         Args:
             unmatched_instance_pair (UnmatchedInstancePair): The unmatched instance pair to be matched.
             context (Optional[MatchingContext]): The matching context.
-            matching_threshold (float): The threshold for matching instances.
+            matching_threshold (float): The threshold for matching instances. For distance-based matching metrics (ASSD, HD, HD95, CEDI), it is a distance in the unit of voxelspacing.
             **kwargs: Additional keyword arguments.
 
         Returns:
