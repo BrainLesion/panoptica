@@ -404,6 +404,12 @@ class Test_Panoptica_Evaluator(unittest.TestCase):
             ),
         )
 
+    def test_metric_kwargs_metric_not_evaluated_warns(self):
+        with self.assertWarns(UserWarning):
+            self._metric_kwargs_evaluator(
+                {Metric.NSD: {"threshold": 2.0}}, [Metric.DSC, Metric.ASSD]
+            )
+
     def test_metric_kwargs_invalid(self):
         for metric_kwargs in (
             {Metric.NSD: {"tolerance": 2.0}},  # misspelled / unknown name

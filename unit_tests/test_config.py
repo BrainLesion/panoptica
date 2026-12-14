@@ -229,9 +229,12 @@ class Test_Datatypes(unittest.TestCase):
             expected_input=InputType.SEMANTIC,
             instance_approximator=ConnectedComponentsInstanceApproximator(),
             instance_matcher=NaiveThresholdMatching(),
-            instance_metrics=[Metric.NSD],
-            # numpy scalars are converted, so the config can be saved
-            metric_kwargs={Metric.NSD: {"threshold": np.float64(3.0)}},
+            instance_metrics=[Metric.NSD, Metric.ASSD],
+            # numpy scalars and 0-d arrays are converted, so the config can be saved
+            metric_kwargs={
+                Metric.NSD: {"threshold": np.array(3.0)},
+                Metric.ASSD: {"connectivity": np.int64(2)},
+            },
         )
         t.save_to_config(test_file)
         d: Panoptica_Evaluator = Panoptica_Evaluator.load_from_config(test_file)

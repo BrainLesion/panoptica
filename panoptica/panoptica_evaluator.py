@@ -37,6 +37,7 @@ from panoptica.panoptica_pipeline import (
 )
 from pathlib import Path
 import inspect
+import warnings
 
 if TYPE_CHECKING:
     import torch
@@ -85,7 +86,11 @@ def _validate_metric_kwargs(
         # validation, and convert numpy scalars to Python numbers so the settings
         # can be saved to a YAML config.
         validated[metric] = {
-            name: value.item() if isinstance(value, np.generic) else value
+            name: (
+                value.item()
+                if isinstance(value, (np.generic, np.ndarray)) and np.ndim(value) == 0
+                else value
+            )
             for name, value in settings.items()
         }
     return validated
@@ -145,6 +150,15 @@ class Panoptica_Evaluator(SupportsConfig):
         self.__eval_metrics = instance_metrics
         self.__global_metrics = global_metrics
         self.__metric_kwargs = _validate_metric_kwargs(metric_kwargs)
+        not_evaluated = [
+            m.name
+            for m in self.__metric_kwargs
+            if m not in instance_metrics and m not in global_metrics
+        ]
+        if not_evaluated:
+            warnings.warn(
+                f"metric_kwargs has settings for {not_evaluated}, which are not in instance_metrics or global_metrics, so they have no effect."
+            )
         self.__decision_metric = decision_metric
         self.__decision_threshold = decision_threshold
         self.__save_group_times = save_group_times
