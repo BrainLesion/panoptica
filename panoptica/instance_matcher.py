@@ -27,6 +27,7 @@ class MatchingContext:
     label_group: LabelGroup | None = None
     n_ref_labels: int | None = None
     processing_pair_orig_shape: tuple | None = None
+    voxelspacing: tuple[float, ...] | None = None
 
     @property
     def is_part_group(self) -> bool:
@@ -82,6 +83,7 @@ class InstanceMatchingAlgorithm(SupportsConfig, metaclass=ABCMeta):
         label_group=None,
         n_ref_labels=None,
         processing_pair_orig_shape=None,
+        voxelspacing: tuple[float, ...] | None = None,
         **kwargs,
     ) -> MatchedInstancePair:
         """
@@ -92,6 +94,7 @@ class InstanceMatchingAlgorithm(SupportsConfig, metaclass=ABCMeta):
             label_group: The label group object for this group.
             n_ref_labels: Number of reference labels.
             processing_pair_orig_shape: Original shape of the processing pair.
+            voxelspacing: Voxel spacing per axis, used by spatial matching metrics (e.g. ASSD, HD95, NSD). None means unit spacing.
             **kwargs: Additional keyword arguments.
 
         Returns:
@@ -103,11 +106,13 @@ class InstanceMatchingAlgorithm(SupportsConfig, metaclass=ABCMeta):
             label_group is not None
             or n_ref_labels is not None
             or processing_pair_orig_shape is not None
+            or voxelspacing is not None
         ):
             context = MatchingContext(
                 label_group=label_group,
                 n_ref_labels=n_ref_labels,
                 processing_pair_orig_shape=processing_pair_orig_shape,
+                voxelspacing=voxelspacing,
             )
 
         instance_labelmap = self._match_instances(
@@ -140,6 +145,7 @@ class InstanceMatchingAlgorithm(SupportsConfig, metaclass=ABCMeta):
             unmatched_instance_pair.reference_arr,
         )
         ref_labels = unmatched_instance_pair.ref_labels
+        voxelspacing = context.voxelspacing if context is not None else None
 
         if context is not None and context.is_part_group:
             assert (
@@ -152,10 +158,15 @@ class InstanceMatchingAlgorithm(SupportsConfig, metaclass=ABCMeta):
                 context.processing_pair_orig_shape,
                 context.n_ref_labels,
                 matching_metric=matching_metric,
+                voxelspacing=voxelspacing,
             )
         else:
             return _calc_matching_metric_of_overlapping_labels(
-                pred_arr, ref_arr, ref_labels, matching_metric=matching_metric
+                pred_arr,
+                ref_arr,
+                ref_labels,
+                matching_metric=matching_metric,
+                voxelspacing=voxelspacing,
             )
 
     @classmethod
@@ -256,6 +267,7 @@ class ThresholdBasedMatching(InstanceMatchingAlgorithm):
         label_group=None,
         n_ref_labels=None,
         processing_pair_orig_shape=None,
+        voxelspacing: tuple[float, ...] | None = None,
         *,
         matching_threshold: float | None = None,
         **kwargs,
@@ -265,6 +277,7 @@ class ThresholdBasedMatching(InstanceMatchingAlgorithm):
             label_group=label_group,
             n_ref_labels=n_ref_labels,
             processing_pair_orig_shape=processing_pair_orig_shape,
+            voxelspacing=voxelspacing,
             matching_threshold=(
                 matching_threshold
                 if matching_threshold is not None
@@ -508,11 +521,13 @@ class MaximizeMergeMatching(ThresholdBasedMatching):
             unmatched_instance_pair.prediction_arr,
             unmatched_instance_pair.reference_arr,
         )
+        voxelspacing = context.voxelspacing if context is not None else None
         mm_pairs = _calc_matching_metric_of_overlapping_labels(
             prediction_arr=pred_arr,
             reference_arr=ref_arr,
             ref_labels=ref_labels,
             matching_metric=self._matching_metric,
+            voxelspacing=voxelspacing,
         )
 
         # Loop through matched instances to compute PQ components
@@ -523,7 +538,11 @@ class MaximizeMergeMatching(ThresholdBasedMatching):
             if labelmap.contains_ref(ref_label):
                 pred_labels_ = labelmap.get_pred_labels_matched_to_ref(ref_label)
                 new_score = self.new_combination_score(
-                    pred_labels_, pred_label, ref_label, unmatched_instance_pair
+                    pred_labels_,
+                    pred_label,
+                    ref_label,
+                    unmatched_instance_pair,
+                    voxelspacing=voxelspacing,
                 )
                 if new_score > score_ref[ref_label]:
                     labelmap.add_labelmap_entry(pred_label, ref_label)
@@ -545,6 +564,7 @@ class MaximizeMergeMatching(ThresholdBasedMatching):
         new_pred_label: int,
         ref_label: int,
         unmatched_instance_pair: UnmatchedInstancePair,
+        voxelspacing: tuple[float, ...] | None = None,
     ):
         pred_labels.append(new_pred_label)
         score = self._matching_metric(
@@ -552,6 +572,7 @@ class MaximizeMergeMatching(ThresholdBasedMatching):
             prediction_arr=unmatched_instance_pair.prediction_arr,
             ref_instance_idx=ref_label,
             pred_instance_idx=pred_labels,
+            voxelspacing=voxelspacing,
         )
         return score
 

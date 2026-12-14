@@ -29,7 +29,13 @@ warnings.filterwarnings(
 from panoptica import Panoptica_Evaluator, InputType
 from panoptica.utils.segmentation_class import SegmentationClassGroups
 from panoptica.instance_approximator import ConnectedComponentsInstanceApproximator
-from panoptica.instance_matcher import NaiveThresholdMatching, MaxBipartiteMatching
+from panoptica.instance_matcher import (
+    NaiveThresholdMatching,
+    MaxBipartiteMatching,
+    MaximizeMergeMatching,
+)
+from panoptica.metrics import Metric
+from panoptica.utils.processing_pair import UnmatchedInstancePair
 from panoptica.utils.label_group import LabelPartGroup
 from unit_tests.unit_test_utils import (
     case_simple_identical,
@@ -742,3 +748,81 @@ class Test_MultiPart_Matcher_Variations(BaseMatcherTest):
             self.get_part_groups(),
             "part",
         )
+
+
+class Test_Matcher_Voxelspacing(unittest.TestCase):
+    """Spatial matching metrics must use the voxel spacing, like the evaluated metrics."""
+
+    def setUp(self) -> None:
+        disable_citation_reminder()
+        return super().setUp()
+
+    def test_spatial_matching_metric_uses_voxelspacing(self):
+        ref = np.zeros((40, 40), np.uint16)
+        pred = ref.copy()
+        ref[10:30, 10:20] = 1
+        pred[12:32, 10:20] = 1  # shifted 2 voxels along the first axis
+        # ASSD is 0.64 in voxel units, but 1.54 with spacing (3.0, 1.0)
+        for matcher_cls in (
+            NaiveThresholdMatching,
+            MaxBipartiteMatching,
+            MaximizeMergeMatching,
+        ):
+            with self.subTest(matcher=matcher_cls.__name__):
+                evaluator = Panoptica_Evaluator(
+                    expected_input=InputType.UNMATCHED_INSTANCE,
+                    instance_matcher=matcher_cls(
+                        matching_metric=Metric.ASSD, matching_threshold=1.0
+                    ),
+                    instance_metrics=[Metric.ASSD],
+                )
+                unit = evaluator.evaluate(pred, ref, voxelspacing=(1.0, 1.0))
+                aniso = evaluator.evaluate(pred, ref, voxelspacing=(3.0, 1.0))
+                self.assertEqual(unit["ungrouped"].tp, 1)
+                self.assertEqual(aniso["ungrouped"].tp, 0)
+
+    def test_merge_score_uses_voxelspacing(self):
+        ref = np.zeros((40, 40), np.uint16)
+        pred = ref.copy()
+        ref[5:35, 10:20] = 1
+        pred[5:20, 10:20] = 1
+        pred[20:35, 10:22] = 2
+        voxelspacing = (1.0, 4.0)
+        matcher = MaximizeMergeMatching(matching_metric=Metric.ASSD)
+
+        score = matcher.new_combination_score(
+            [1],
+            2,
+            1,
+            UnmatchedInstancePair(prediction_arr=pred, reference_arr=ref),
+            voxelspacing=voxelspacing,
+        )
+        expected = Metric.ASSD(
+            reference_arr=ref,
+            prediction_arr=(pred > 0).astype(np.uint16),
+            voxelspacing=voxelspacing,
+        )
+        self.assertAlmostEqual(score, expected)
+
+    def test_part_matching_uses_voxelspacing(self):
+        ref = np.zeros((40, 40), np.int32)
+        pred = ref.copy()
+        ref[10:30, 10:20] = 1
+        ref[14:20, 12:18] = 2
+        pred[12:32, 10:20] = 1
+        pred[16:22, 12:18] = 2
+        evaluator = Panoptica_Evaluator(
+            expected_input=InputType.SEMANTIC,
+            instance_approximator=ConnectedComponentsInstanceApproximator(),
+            instance_matcher=NaiveThresholdMatching(
+                matching_metric=Metric.ASSD, matching_threshold=1.0
+            ),
+            segmentation_class_groups=SegmentationClassGroups(
+                {"Part": LabelPartGroup([1], [2], False)}
+            ),
+            instance_metrics=[Metric.DSC],
+        )
+        unit = evaluator.evaluate(pred, ref, voxelspacing=(1.0, 1.0))
+        aniso = evaluator.evaluate(pred, ref, voxelspacing=(3.0, 1.0))
+        self.assertEqual(unit["part"].tp, 1)
+        self.assertEqual(aniso["part"].tp, 0)
