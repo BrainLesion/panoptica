@@ -217,3 +217,34 @@ class Test_Datatypes(unittest.TestCase):
         t.save_to_config(test_file)
         d: Panoptica_Evaluator = Panoptica_Evaluator.load_from_config(test_file)
         os.remove(test_file)
+
+    def test_Panoptica_Evaluator_config_metric_kwargs(self):
+        from panoptica import InputType
+
+        a = np.zeros([50, 50], dtype=np.uint16)
+        b = a.copy()
+        a[20:40, 10:20] = 1
+        b[19:37, 11:21] = 1  # IoU ~0.67, so the instances are matched
+        t = Panoptica_Evaluator(
+            expected_input=InputType.SEMANTIC,
+            instance_approximator=ConnectedComponentsInstanceApproximator(),
+            instance_matcher=NaiveThresholdMatching(),
+            instance_metrics=[Metric.NSD, Metric.ASSD],
+            # numpy scalars and 0-d arrays are converted, so the config can be saved
+            metric_kwargs={
+                Metric.NSD: {"threshold": np.array(3.0)},
+                Metric.ASSD: {"connectivity": np.int64(2)},
+            },
+        )
+        t.save_to_config(test_file)
+        d: Panoptica_Evaluator = Panoptica_Evaluator.load_from_config(test_file)
+        os.remove(test_file)
+
+        # The loaded evaluator keeps the setting, so it gives the same result
+        self.assertEqual(
+            d.evaluate(b, a)["ungrouped"].sq_nsd, t.evaluate(b, a)["ungrouped"].sq_nsd
+        )
+        self.assertEqual(
+            d.evaluate(b, a)["ungrouped"].sq_nsd,
+            Metric.NSD(reference_arr=a, prediction_arr=b, threshold=3.0),
+        )

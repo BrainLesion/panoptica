@@ -91,6 +91,7 @@ def evaluate_matched_instance(
     processing_pair_orig_shape: tuple[int, ...] | None = None,
     n_ref_labels: int | None = None,
     speed_toggles: PanopticaSpeedToggles | None = None,
+    metric_kwargs: dict[Metric, dict] | None = None,
     **kwargs,
 ) -> EvaluateInstancePair:
     """
@@ -99,6 +100,7 @@ def evaluate_matched_instance(
     Args:
         processing_pair (MatchedInstancePair): The matched instance pair containing original labels.
         labelmap (Instance_Label_Map): The instance label map obtained from instance matching.
+        metric_kwargs (dict[Metric, dict] | None): Settings per metric, e.g. {Metric.NSD: {"threshold": 2.0}}.
 
     Returns:
         EvaluateInstancePair: Evaluated pair of instances
@@ -148,6 +150,7 @@ def evaluate_matched_instance(
             processing_pair_orig_shape,
             n_ref_labels,
             _instance_slice_for(ref_idx),
+            metric_kwargs,
         )
         for ref_idx in ref_matched_labels
     ]
@@ -230,6 +233,7 @@ def _evaluate_instance(
     processing_pair_orig_shape: tuple[int, ...] | None = None,
     n_ref_labels: int | None = None,
     instance_slice: tuple[slice, ...] | None = None,
+    metric_kwargs: dict[Metric, dict] | None = None,
 ) -> _InstanceEvaluation:
     """
     Evaluate a single instance.
@@ -239,6 +243,7 @@ def _evaluate_instance(
         pred_labels (np.ndarray): Predicted instance segmentation mask.
         ref_idx (int): The label of the current instance.
         iou_threshold (float): The IoU threshold for considering a match.
+        metric_kwargs (dict[Metric, dict] | None): Settings per metric, e.g. {Metric.NSD: {"threshold": 2.0}}.
 
     Returns:
         _InstanceEvaluation: Per-metric scores, raw voxel count of the reference instance, and physical volume (voxel count * prod(voxelspacing)).
@@ -315,32 +320,44 @@ def _evaluate_instance(
         spatial_ref, spatial_pred = ref_arr, pred_arr
         spatial_voxelspacing = voxelspacing
 
+    if metric_kwargs is None:
+        metric_kwargs = {}
+
     # ASSD/HD/HD95/NSD are all reductions of the same directional surface-distance
     # pair, so compute it once for this instance and reduce, rather than recomputing
-    # the distance transforms inside every surface metric.
-    surface_pair = None
-    if any(m.name in SURFACE_DISTANCE_METRIC_NAMES for m in eval_metrics):
-        surface_pair = _surface_distance_pair(
-            spatial_ref, spatial_pred, voxelspacing=spatial_voxelspacing
-        )
+    # the distance transforms inside every surface metric. The pair depends on the
+    # border connectivity, so it is cached per connectivity setting.
+    surface_pairs: dict[int, tuple[np.ndarray, np.ndarray]] = {}
 
     for metric in eval_metrics:
+        settings = metric_kwargs.get(metric, {})
         if metric.name in SURFACE_DISTANCE_METRIC_NAMES:
-            assert surface_pair is not None
+            connectivity = settings.get("connectivity", 1)
+            if connectivity not in surface_pairs:
+                surface_pairs[connectivity] = _surface_distance_pair(
+                    spatial_ref,
+                    spatial_pred,
+                    voxelspacing=spatial_voxelspacing,
+                    connectivity=connectivity,
+                )
+            sd_ref, sd_pred = surface_pairs[connectivity]
             metric_value = _reduce_surface_metric(
                 metric.name,
-                surface_pair[0],
-                surface_pair[1],
+                sd_ref,
+                sd_pred,
                 voxelspacing=spatial_voxelspacing,
+                threshold=settings.get("threshold"),
             )
         elif metric.requires_spatial and is_flattened_onehot:
             # Spatial-but-not-surface metrics (e.g. center distance) on one-hot data.
             metric_value = metric(
-                spatial_ref, spatial_pred, voxelspacing=spatial_voxelspacing
+                spatial_ref, spatial_pred, voxelspacing=spatial_voxelspacing, **settings
             )
         else:
             # Non-spatial metrics, or any metric on normal (non-one-hot) arrays.
-            metric_value = metric(ref_arr, pred_arr, voxelspacing=voxelspacing)
+            metric_value = metric(
+                ref_arr, pred_arr, voxelspacing=voxelspacing, **settings
+            )
 
         result[metric] = metric_value
 
