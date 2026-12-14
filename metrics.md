@@ -93,7 +93,7 @@ Represents the fraction of both surfaces that lies within the tolerance $\tau$ o
 
 - Supports 2D and 3D masks only, as DeepMind's method is defined for these. Panoptica passes `LabelPartGroup` (part label) data to spatial metrics as one-hot arrays with an extra label axis, so for 3D part-label data `NSD_DM` raises a `ValueError`; 2D part-label data works.
 - Distances and areas use `voxelspacing`, which must be given in the same axis order as the arrays.
-- The tolerance $\tau$ (`tolerance_mm`, in the unit of `voxelspacing`) defaults to the minimum voxel spacing, or 0.5 if no voxel spacing is given. It can be changed when calling the metric directly, e.g. `Metric.NSD_DM(ref, pred, voxelspacing=(0.5, 0.5, 2.0), tolerance_mm=1.0)`.
+- The tolerance $\tau$ is set with the `threshold` argument, in the unit of `voxelspacing`. It corresponds to `tolerance_mm` in DeepMind's implementation and is named `threshold` for consistency with `Metric.NSD`. It defaults to the minimum voxel spacing, or 0.5 if no voxel spacing is given, and can be changed when calling the metric directly, e.g. `Metric.NSD_DM(ref, pred, voxelspacing=(0.5, 0.5, 2.0), threshold=1.0)`.
 
 Not to be confused with `Metric.NSD`, which uses a different implementation (border voxels counted equally, each direction normalized separately) and gives different values.
 

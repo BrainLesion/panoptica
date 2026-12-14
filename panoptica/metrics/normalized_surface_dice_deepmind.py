@@ -14,7 +14,7 @@ def _compute_normalized_surface_dice_deepmind(
     reference,
     prediction,
     voxelspacing=None,
-    tolerance_mm=None,
+    threshold=None,
     *args,
     **kwargs,
 ) -> float:
@@ -39,7 +39,7 @@ def _compute_normalized_surface_dice_deepmind(
         reference (np.ndarray): The reference mask (non-zero is foreground)
         prediction (np.ndarray): The prediction mask (non-zero is foreground)
         voxelspacing (tuple[float, ...] | None, optional): The voxel spacing per axis, in the same axis order as the arrays. If None, unit spacing is used. Defaults to None.
-        tolerance_mm (float | None, optional): The tolerance for the surface distance in real world coordinates (the unit of voxelspacing). If None, the minimum voxel spacing is used, as in Metric.NSD. If voxelspacing is None, the tolerance is set to 0.5. Defaults to None.
+        threshold (float | None, optional): The tolerance for the surface distance in real world coordinates (the unit of voxelspacing). This is DeepMind's `tolerance_mm`; it is named `threshold` here for consistency with Metric.NSD. If None, the minimum voxel spacing is used, as in Metric.NSD. If voxelspacing is None, the threshold is set to 0.5. Defaults to None.
 
     Returns:
         float: The surface dice in [0, 1]. NaN if both masks are empty.
@@ -47,12 +47,12 @@ def _compute_normalized_surface_dice_deepmind(
     reference = np.asarray(reference).astype(bool)
     prediction = np.asarray(prediction).astype(bool)
 
-    # if tolerance_mm is None, use the minimum voxel spacing as the tolerance (same rule as Metric.NSD)
-    if tolerance_mm is None:
-        tolerance_mm = min(voxelspacing) if voxelspacing is not None else 0.5
-    if tolerance_mm == 0.5:
+    # if threshold is None, use the minimum voxel spacing as the threshold (same rule as Metric.NSD)
+    if threshold is None:
+        threshold = min(voxelspacing) if voxelspacing is not None else 0.5
+    if threshold == 0.5:
         warnings.warn(
-            "The tolerance is set to 0.5, which is the default value, which may not be appropriate for your data."
+            "The threshold is set to 0.5, which is the default value, which may not be appropriate for your data."
         )
     if voxelspacing is None:
         voxelspacing = (1.0,) * reference.ndim
@@ -64,7 +64,10 @@ def _compute_normalized_surface_dice_deepmind(
     surface_distances = compute_surface_distances(
         reference, prediction, spacing_mm=tuple(float(s) for s in voxelspacing)
     )
-    return float(compute_surface_dice_at_tolerance(surface_distances, tolerance_mm))
+    # panoptica's `threshold` is DeepMind's `tolerance_mm`
+    return float(
+        compute_surface_dice_at_tolerance(surface_distances, tolerance_mm=threshold)
+    )
 
 
 def _compute_instance_normalized_surface_dice_deepmind(
@@ -73,7 +76,7 @@ def _compute_instance_normalized_surface_dice_deepmind(
     ref_instance_idx: int | None = None,
     pred_instance_idx: int | None = None,
     voxelspacing=None,
-    tolerance_mm=None,
+    threshold=None,
     *args,
     **kwargs,
 ):
@@ -85,7 +88,7 @@ def _compute_instance_normalized_surface_dice_deepmind(
         ref_instance_idx (int | None, optional): The reference instance index. Defaults to None.
         pred_instance_idx (int | None, optional): The prediction instance index. Defaults to None.
         voxelspacing (tuple[float, ...] | None, optional): The voxel spacing per axis, in the same axis order as the arrays. Defaults to None.
-        tolerance_mm (float | None, optional): The tolerance in real world coordinates. If None, the minimum voxel spacing is used. If voxelspacing is None, the tolerance is set to 0.5. Defaults to None.
+        threshold (float | None, optional): The tolerance for the surface distance in real world coordinates (DeepMind's `tolerance_mm`). If None, the minimum voxel spacing is used. If voxelspacing is None, the threshold is set to 0.5. Defaults to None.
 
     Returns:
         float: Surface Dice (DeepMind)
@@ -95,7 +98,7 @@ def _compute_instance_normalized_surface_dice_deepmind(
             reference=ref_labels,
             prediction=pred_labels,
             voxelspacing=voxelspacing,
-            tolerance_mm=tolerance_mm,
+            threshold=threshold,
         )
     ref_instance_mask = ref_labels == ref_instance_idx
     pred_instance_mask = pred_labels == pred_instance_idx
@@ -103,5 +106,5 @@ def _compute_instance_normalized_surface_dice_deepmind(
         reference=ref_instance_mask,
         prediction=pred_instance_mask,
         voxelspacing=voxelspacing,
-        tolerance_mm=tolerance_mm,
+        threshold=threshold,
     )

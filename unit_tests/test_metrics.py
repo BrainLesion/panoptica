@@ -439,14 +439,14 @@ class Test_NSD_DM(unittest.TestCase):
             prediction_arr=pred_arr,
             ref_instance_idx=1,
             pred_instance_idx=1,
-            tolerance_mm=1.0,
+            threshold=1.0,
         )
         self.assertEqual(mv, 1.0)
 
     def test_nsd_dm_case_simple_identical_idx(self):
         pred_arr, ref_arr = case_simple_identical()
         mv = Metric.NSD_DM(
-            reference_arr=ref_arr, prediction_arr=pred_arr, tolerance_mm=1.0
+            reference_arr=ref_arr, prediction_arr=pred_arr, threshold=1.0
         )
         self.assertEqual(mv, 1.0)
 
@@ -459,7 +459,7 @@ class Test_NSD_DM(unittest.TestCase):
             reference_arr=ref_arr,
             prediction_arr=pred_arr,
             voxelspacing=(2, 1),
-            tolerance_mm=1,
+            threshold=1,
         )
         self.assertAlmostEqual(mv, 0.5)
 
@@ -474,7 +474,7 @@ class Test_NSD_DM(unittest.TestCase):
             reference_arr=ref_arr,
             prediction_arr=pred_arr,
             voxelspacing=(vertical, horizontal),
-            tolerance_mm=1,
+            threshold=1,
         )
         # Surfel lengths and distances as listed in DeepMind's test: only the bottom
         # edge of the prediction (2 diagonals + 1 horizontal) is 2mm away from the reference.
@@ -493,7 +493,7 @@ class Test_NSD_DM(unittest.TestCase):
             reference_arr=ref_arr,
             prediction_arr=pred_arr,
             voxelspacing=(3, 2, 1),
-            tolerance_mm=1,
+            threshold=1,
         )
         self.assertAlmostEqual(mv, 0.5)
 
@@ -506,7 +506,7 @@ class Test_NSD_DM(unittest.TestCase):
             reference_arr=ref_arr,
             prediction_arr=pred_arr,
             voxelspacing=(2, 1, 1),
-            tolerance_mm=1,
+            threshold=1,
         )
         self.assertAlmostEqual(mv, 0.836, places=3)
 
@@ -521,14 +521,14 @@ class Test_NSD_DM(unittest.TestCase):
             reference_arr=ref_arr,
             prediction_arr=pred_arr,
             voxelspacing=(2, 1),
-            tolerance_mm=1,
+            threshold=1,
         )
         self.assertAlmostEqual(mv, 0.5)
         mv = Metric.NSD_DM(
             reference_arr=ref_arr,
             prediction_arr=pred_arr,
             voxelspacing=(1, 2),
-            tolerance_mm=1,
+            threshold=1,
         )
         self.assertAlmostEqual(mv, 0.0)
 
@@ -538,9 +538,9 @@ class Test_NSD_DM(unittest.TestCase):
         ref_arr[8, 6] = 1
         pred_arr[8, 8] = 1
         kwargs = dict(reference_arr=ref_arr, prediction_arr=pred_arr)
-        self.assertAlmostEqual(Metric.NSD_DM(**kwargs, tolerance_mm=0.9), 0.0)
-        self.assertAlmostEqual(Metric.NSD_DM(**kwargs, tolerance_mm=1.0), 0.5)
-        self.assertAlmostEqual(Metric.NSD_DM(**kwargs, tolerance_mm=2.0), 1.0)
+        self.assertAlmostEqual(Metric.NSD_DM(**kwargs, threshold=0.9), 0.0)
+        self.assertAlmostEqual(Metric.NSD_DM(**kwargs, threshold=1.0), 0.5)
+        self.assertAlmostEqual(Metric.NSD_DM(**kwargs, threshold=2.0), 1.0)
 
     def test_nsd_dm_default_tolerance_is_min_voxelspacing(self):
         ref_arr = np.zeros((16, 16), bool)
@@ -554,7 +554,7 @@ class Test_NSD_DM(unittest.TestCase):
             reference_arr=ref_arr,
             prediction_arr=pred_arr,
             voxelspacing=(2, 1),
-            tolerance_mm=1,
+            threshold=1,
         )
         self.assertEqual(default, explicit)
 
@@ -566,7 +566,7 @@ class Test_NSD_DM(unittest.TestCase):
             reference_arr=ref_arr,
             prediction_arr=pred_arr,
             voxelspacing=(1.0, 1.0),
-            tolerance_mm=0.5,
+            threshold=0.5,
         )
         self.assertEqual(default, explicit)
 
@@ -576,15 +576,13 @@ class Test_NSD_DM(unittest.TestCase):
         self.assertTrue(
             np.isnan(
                 Metric.NSD_DM(
-                    reference_arr=ref_arr, prediction_arr=pred_arr, tolerance_mm=1
+                    reference_arr=ref_arr, prediction_arr=pred_arr, threshold=1
                 )
             )
         )
         ref_arr[8, 8] = 1
         self.assertEqual(
-            Metric.NSD_DM(
-                reference_arr=ref_arr, prediction_arr=pred_arr, tolerance_mm=1
-            ),
+            Metric.NSD_DM(reference_arr=ref_arr, prediction_arr=pred_arr, threshold=1),
             0.0,
         )
 
