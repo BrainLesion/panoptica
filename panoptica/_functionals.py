@@ -246,7 +246,7 @@ def _calc_matching_metric_of_overlapping_labels(
         reference_arr: Array containing reference labels
         ref_labels: List of unique reference labels
         matching_metric: Metric to use for matching
-        voxelspacing: Voxel spacing per axis, used by spatial matching metrics. None means unit spacing.
+        voxelspacing: Voxel spacing per axis, used by spatial matching metrics. If None, no spacing is passed to the metric (distances in voxels).
 
     Returns:
         list: Sorted list of (metric_value, (ref_label, pred_label)) pairs
@@ -450,6 +450,7 @@ def _calculate_part_scores_for_all_types(
         reference_arr: Reference array
         n_ref_labels: Number of reference labels
         matching_metric: Metric used for scoring
+        voxelspacing: Voxel spacing per axis of the original (spatial) shape, i.e. of each part slice. If None, no spacing is passed to the metric (distances in voxels).
 
     Returns:
         dict: Dictionary mapping part type to list of part scores
@@ -578,7 +579,7 @@ def _calc_matching_metric_of_overlapping_partlabels(
         processing_pair_orig_shape: Original shape for processing
         n_ref_labels: Number of reference labels
         matching_metric: Metric to use for evaluation
-        voxelspacing: Voxel spacing per axis of the original (spatial) shape. None means unit spacing.
+        voxelspacing: Voxel spacing per axis of the original (spatial) shape. If None, no spacing is passed to the metric (distances in voxels).
 
     Returns:
         list: List of (score, (ref_label, pred_label)) pairs
