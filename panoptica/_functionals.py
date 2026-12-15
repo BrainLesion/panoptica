@@ -236,6 +236,7 @@ def _calc_matching_metric_of_overlapping_labels(
     reference_arr: np.ndarray,
     ref_labels: tuple[int, ...],
     matching_metric: "Metric",
+    voxelspacing: tuple[float, ...] | None = None,
 ) -> list[tuple[float, tuple[int, int]]]:
     """
     Calculates the matching metric for all overlapping labels.
@@ -245,6 +246,7 @@ def _calc_matching_metric_of_overlapping_labels(
         reference_arr: Array containing reference labels
         ref_labels: List of unique reference labels
         matching_metric: Metric to use for matching
+        voxelspacing: Voxel spacing per axis, used by spatial matching metrics. If None, no spacing is passed to the metric (distances in voxels).
 
     Returns:
         list: Sorted list of (metric_value, (ref_label, pred_label)) pairs
@@ -263,7 +265,13 @@ def _calc_matching_metric_of_overlapping_labels(
         )
         mm_pairs = [
             (
-                matching_metric.value(reference_arr, prediction_arr, i[0], i[1]),
+                matching_metric.value(
+                    reference_arr,
+                    prediction_arr,
+                    i[0],
+                    i[1],
+                    voxelspacing=voxelspacing,
+                ),
                 (i[0], i[1]),
             )
             for i in overlapping_labels
@@ -431,6 +439,7 @@ def _calculate_part_scores_for_all_types(
     reference_arr: np.ndarray,
     n_ref_labels: int,
     matching_metric: "Metric",
+    voxelspacing: tuple[float, ...] | None = None,
 ) -> dict[int, list[tuple[float, tuple[int, int]]]]:
     """
     Calculate part scores for all part types for a given thing pair.
@@ -441,6 +450,7 @@ def _calculate_part_scores_for_all_types(
         reference_arr: Reference array
         n_ref_labels: Number of reference labels
         matching_metric: Metric used for scoring
+        voxelspacing: Voxel spacing per axis of the original (spatial) shape, i.e. of each part slice. If None, no spacing is passed to the metric (distances in voxels).
 
     Returns:
         dict: Dictionary mapping part type to list of part scores
@@ -495,7 +505,11 @@ def _calculate_part_scores_for_all_types(
             for ref_label in ref_unique_labels:
                 for pred_label in pred_unique_labels:
                     score = matching_metric.value(
-                        ref_part_slice, pred_part_slice, ref_label, pred_label
+                        ref_part_slice,
+                        pred_part_slice,
+                        ref_label,
+                        pred_label,
+                        voxelspacing=voxelspacing,
                     )
                     part_pairs_for_type.append((score, (ref_label, pred_label)))
 
@@ -551,6 +565,7 @@ def _calc_matching_metric_of_overlapping_partlabels(
     processing_pair_orig_shape: tuple[int, ...],
     n_ref_labels: int,
     matching_metric: "Metric",
+    voxelspacing: tuple[float, ...] | None = None,
 ) -> list[tuple[float, tuple[int, int]]]:
     """
     Calculates a combined matching metric for thing+part overlapping labels.
@@ -564,6 +579,7 @@ def _calc_matching_metric_of_overlapping_partlabels(
         processing_pair_orig_shape: Original shape for processing
         n_ref_labels: Number of reference labels
         matching_metric: Metric to use for evaluation
+        voxelspacing: Voxel spacing per axis of the original (spatial) shape. If None, no spacing is passed to the metric (distances in voxels).
 
     Returns:
         list: List of (score, (ref_label, pred_label)) pairs
@@ -585,7 +601,12 @@ def _calc_matching_metric_of_overlapping_partlabels(
 
     # Calculate thing scores
     thing_pairs = [
-        (matching_metric.value(reference_arr[0], prediction_arr[0], i, j), (i, j))
+        (
+            matching_metric.value(
+                reference_arr[0], prediction_arr[0], i, j, voxelspacing=voxelspacing
+            ),
+            (i, j),
+        )
         for i, j in overlapping_labels
     ]
 
@@ -618,7 +639,12 @@ def _calc_matching_metric_of_overlapping_partlabels(
 
         # Get part scores for all part types
         part_scores_by_type = _calculate_part_scores_for_all_types(
-            thing_pair, prediction_arr, reference_arr, n_ref_labels, matching_metric
+            thing_pair,
+            prediction_arr,
+            reference_arr,
+            n_ref_labels,
+            matching_metric,
+            voxelspacing=voxelspacing,
         )
 
         # Determine scoring strategy based on part type presence

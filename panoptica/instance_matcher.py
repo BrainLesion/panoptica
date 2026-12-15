@@ -8,6 +8,7 @@ import numpy as np
 from panoptica._functionals import (
     _calc_matching_metric_of_overlapping_labels,
     _calc_matching_metric_of_overlapping_partlabels,
+    _get_orig_onehotcc_structure,
     _map_labels,
 )
 from panoptica.metrics import Metric
@@ -27,11 +28,44 @@ class MatchingContext:
     label_group: LabelGroup | None = None
     n_ref_labels: int | None = None
     processing_pair_orig_shape: tuple | None = None
+    voxelspacing: tuple[float, ...] | None = None
 
     @property
     def is_part_group(self) -> bool:
         """Check if this context represents a part group."""
         return isinstance(self.label_group, LabelPartGroup)
+
+
+def _spatial_instance_map(
+    arr: np.ndarray, context: MatchingContext | None, matching_metric: Metric
+):
+    """Return the instance map a spatial matching metric can use.
+
+    One-hot data (from OneHotConnectedComponentsInstanceApproximator, which part
+    groups always use) arrives flattened to 1-D, with
+    ``(n_ref_labels + 1) * prod(processing_pair_orig_shape)`` elements. For spatial
+    metrics, such an array is reshaped to ``(n_ref_labels + 1, *orig_shape)`` and
+    reduced to channel 0, the instance map of all foreground, so distances use the
+    original voxelspacing. Non-spatial metrics (e.g. IoU, DSC) and all other
+    arrays, including real 1-D inputs, are returned unchanged.
+    """
+    if (
+        matching_metric.requires_spatial
+        and context is not None
+        and arr.ndim == 1
+        and context.processing_pair_orig_shape is not None
+        and context.n_ref_labels is not None
+    ):
+        # n_ref_labels may be a NumPy scalar of the input dtype (e.g. uint8), where
+        # n_ref_labels + 1 could overflow, so compute with Python ints
+        n_ref_labels = int(context.n_ref_labels)
+        if arr.size == (n_ref_labels + 1) * int(
+            np.prod(context.processing_pair_orig_shape)
+        ):
+            return _get_orig_onehotcc_structure(
+                arr, n_ref_labels, context.processing_pair_orig_shape
+            )[0]
+    return arr
 
 
 class InstanceMatchingAlgorithm(SupportsConfig, metaclass=ABCMeta):
@@ -82,6 +116,7 @@ class InstanceMatchingAlgorithm(SupportsConfig, metaclass=ABCMeta):
         label_group=None,
         n_ref_labels=None,
         processing_pair_orig_shape=None,
+        voxelspacing: tuple[float, ...] | None = None,
         **kwargs,
     ) -> MatchedInstancePair:
         """
@@ -92,6 +127,7 @@ class InstanceMatchingAlgorithm(SupportsConfig, metaclass=ABCMeta):
             label_group: The label group object for this group.
             n_ref_labels: Number of reference labels.
             processing_pair_orig_shape: Original shape of the processing pair.
+            voxelspacing: Voxel spacing per axis, used by spatial matching metrics (e.g. ASSD, HD95, NSD). If None, no spacing is passed to the metric: distances are then in voxels, and NSD falls back to its 0.5 tolerance instead of the smallest spacing.
             **kwargs: Additional keyword arguments.
 
         Returns:
@@ -103,11 +139,13 @@ class InstanceMatchingAlgorithm(SupportsConfig, metaclass=ABCMeta):
             label_group is not None
             or n_ref_labels is not None
             or processing_pair_orig_shape is not None
+            or voxelspacing is not None
         ):
             context = MatchingContext(
                 label_group=label_group,
                 n_ref_labels=n_ref_labels,
                 processing_pair_orig_shape=processing_pair_orig_shape,
+                voxelspacing=voxelspacing,
             )
 
         instance_labelmap = self._match_instances(
@@ -140,6 +178,7 @@ class InstanceMatchingAlgorithm(SupportsConfig, metaclass=ABCMeta):
             unmatched_instance_pair.reference_arr,
         )
         ref_labels = unmatched_instance_pair.ref_labels
+        voxelspacing = context.voxelspacing if context is not None else None
 
         if context is not None and context.is_part_group:
             assert (
@@ -152,10 +191,15 @@ class InstanceMatchingAlgorithm(SupportsConfig, metaclass=ABCMeta):
                 context.processing_pair_orig_shape,
                 context.n_ref_labels,
                 matching_metric=matching_metric,
+                voxelspacing=voxelspacing,
             )
         else:
             return _calc_matching_metric_of_overlapping_labels(
-                pred_arr, ref_arr, ref_labels, matching_metric=matching_metric
+                _spatial_instance_map(pred_arr, context, matching_metric),
+                _spatial_instance_map(ref_arr, context, matching_metric),
+                ref_labels,
+                matching_metric=matching_metric,
+                voxelspacing=voxelspacing,
             )
 
     @classmethod
@@ -256,6 +300,7 @@ class ThresholdBasedMatching(InstanceMatchingAlgorithm):
         label_group=None,
         n_ref_labels=None,
         processing_pair_orig_shape=None,
+        voxelspacing: tuple[float, ...] | None = None,
         *,
         matching_threshold: float | None = None,
         **kwargs,
@@ -265,6 +310,7 @@ class ThresholdBasedMatching(InstanceMatchingAlgorithm):
             label_group=label_group,
             n_ref_labels=n_ref_labels,
             processing_pair_orig_shape=processing_pair_orig_shape,
+            voxelspacing=voxelspacing,
             matching_threshold=(
                 matching_threshold
                 if matching_threshold is not None
@@ -280,7 +326,7 @@ class NaiveThresholdMatching(ThresholdBasedMatching):
 
     Attributes:
         matching_metric (Metric): The metric used for matching.
-        matching_threshold (float): The threshold for matching instances.
+        matching_threshold (float): The threshold for matching instances. For distance-based matching metrics (e.g., ASSD, HD, HD95, CEDI), it is a distance in the unit of voxelspacing.
         allow_many_to_one (bool): Whether to allow many-to-one matching.
     """
 
@@ -296,7 +342,7 @@ class NaiveThresholdMatching(ThresholdBasedMatching):
 
         Args:
             matching_metric (Metric): The metric used for matching.
-            matching_threshold (float): The threshold for matching instances.
+            matching_threshold (float): The threshold for matching instances. For distance-based matching metrics (ASSD, HD, HD95, CEDI), it is a distance in the unit of voxelspacing.
             allow_many_to_one (bool): Whether to allow many-to-one matching.
             strict_threshold (bool): If True, a candidate must strictly beat the
                 threshold (``>`` instead of ``>=``), so e.g. ``matching_threshold=0``
@@ -319,7 +365,7 @@ class NaiveThresholdMatching(ThresholdBasedMatching):
         Args:
             unmatched_instance_pair (UnmatchedInstancePair): The unmatched instance pair to be matched.
             context (Optional[MatchingContext]): The matching context.
-            matching_threshold (float): The threshold for matching instances.
+            matching_threshold (float): The threshold for matching instances. For distance-based matching metrics (ASSD, HD, HD95, CEDI), it is a distance in the unit of voxelspacing.
             **kwargs: Additional keyword arguments.
 
         Returns:
@@ -383,7 +429,7 @@ class MaxBipartiteMatching(ThresholdBasedMatching):
         Args:
             unmatched_instance_pair (UnmatchedInstancePair): The unmatched instance pair to be matched.
             context (Optional[MatchingContext]): The matching context.
-            matching_threshold (float): The threshold for matching instances.
+            matching_threshold (float): The threshold for matching instances. For distance-based matching metrics (ASSD, HD, HD95, CEDI), it is a distance in the unit of voxelspacing.
             **kwargs: Additional keyword arguments.
 
         Returns:
@@ -474,7 +520,7 @@ class MaximizeMergeMatching(ThresholdBasedMatching):
 
     Attributes:
         matching_metric (Metric): The metric to be used for matching.
-        matching_threshold (float): The threshold for matching instances.
+        matching_threshold (float): The threshold for matching instances. For distance-based matching metrics (ASSD, HD, HD95, CEDI), it is a distance in the unit of voxelspacing.
     """
 
     def _match_instances(  # type: ignore[override]
@@ -491,7 +537,7 @@ class MaximizeMergeMatching(ThresholdBasedMatching):
         Args:
             unmatched_instance_pair (UnmatchedInstancePair): The unmatched instance pair to be matched.
             context (Optional[MatchingContext]): The matching context.
-            matching_threshold (float): The threshold for matching instances.
+            matching_threshold (float): The threshold for matching instances. For distance-based matching metrics (ASSD, HD, HD95, CEDI), it is a distance in the unit of voxelspacing.
             **kwargs: Additional keyword arguments.
 
         Returns:
@@ -505,14 +551,20 @@ class MaximizeMergeMatching(ThresholdBasedMatching):
         score_ref: dict[int, float] = {}
 
         pred_arr, ref_arr = (
-            unmatched_instance_pair.prediction_arr,
-            unmatched_instance_pair.reference_arr,
+            _spatial_instance_map(
+                unmatched_instance_pair.prediction_arr, context, self._matching_metric
+            ),
+            _spatial_instance_map(
+                unmatched_instance_pair.reference_arr, context, self._matching_metric
+            ),
         )
+        voxelspacing = context.voxelspacing if context is not None else None
         mm_pairs = _calc_matching_metric_of_overlapping_labels(
             prediction_arr=pred_arr,
             reference_arr=ref_arr,
             ref_labels=ref_labels,
             matching_metric=self._matching_metric,
+            voxelspacing=voxelspacing,
         )
 
         # Loop through matched instances to compute PQ components
@@ -523,7 +575,12 @@ class MaximizeMergeMatching(ThresholdBasedMatching):
             if labelmap.contains_ref(ref_label):
                 pred_labels_ = labelmap.get_pred_labels_matched_to_ref(ref_label)
                 new_score = self.new_combination_score(
-                    pred_labels_, pred_label, ref_label, unmatched_instance_pair
+                    pred_labels_,
+                    pred_label,
+                    ref_label,
+                    unmatched_instance_pair,
+                    voxelspacing=voxelspacing,
+                    context=context,
                 )
                 if new_score > score_ref[ref_label]:
                     labelmap.add_labelmap_entry(pred_label, ref_label)
@@ -545,13 +602,20 @@ class MaximizeMergeMatching(ThresholdBasedMatching):
         new_pred_label: int,
         ref_label: int,
         unmatched_instance_pair: UnmatchedInstancePair,
+        voxelspacing: tuple[float, ...] | None = None,
+        context: MatchingContext | None = None,
     ):
         pred_labels.append(new_pred_label)
         score = self._matching_metric(
-            unmatched_instance_pair.reference_arr,
-            prediction_arr=unmatched_instance_pair.prediction_arr,
+            _spatial_instance_map(
+                unmatched_instance_pair.reference_arr, context, self._matching_metric
+            ),
+            prediction_arr=_spatial_instance_map(
+                unmatched_instance_pair.prediction_arr, context, self._matching_metric
+            ),
             ref_instance_idx=ref_label,
             pred_instance_idx=pred_labels,
+            voxelspacing=voxelspacing,
         )
         return score
 
