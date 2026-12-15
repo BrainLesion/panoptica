@@ -756,6 +756,20 @@ class Test_Matcher_Metric_Direction(unittest.TestCase):
         disable_citation_reminder()
         return super().setUp()
 
+    def test_bipartite_prefers_more_valid_matches(self):
+        # ASSD costs: ref 1 - pred 1: 1, ref 1 - pred 2: 9.5, ref 2 - pred 1: 19,
+        # ref 2 - pred 2: no overlap. The diagonal (1 + invalid) must not beat the
+        # two valid off-diagonal matches (9.5 + 19).
+        matcher = MaxBipartiteMatching(
+            matching_metric=Metric.ASSD, matching_threshold=20.0
+        )
+        mm_pairs = [(1.0, (1, 1)), (9.5, (1, 2)), (19.0, (2, 1))]
+        cost_matrix, valid = matcher._create_cost_matrix(
+            [1, 2], [1, 2], mm_pairs, matching_threshold=20.0
+        )
+        labelmap = matcher._solve_bipartite_matching(cost_matrix, valid, [1, 2], [1, 2])
+        self.assertEqual(labelmap.get_one_to_one_dictionary(), {2: 1, 1: 2})
+
     def _evaluate(self, matcher, pred, ref):
         evaluator = Panoptica_Evaluator(
             expected_input=InputType.UNMATCHED_INSTANCE,
