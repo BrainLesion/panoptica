@@ -3,6 +3,7 @@
 # coverage report
 # coverage html
 import unittest
+import warnings
 
 import numpy as np
 
@@ -557,6 +558,21 @@ class Test_NSD_DM(unittest.TestCase):
             threshold=1,
         )
         self.assertEqual(default, explicit)
+
+    def test_nsd_dm_no_default_warning_for_explicit_or_spacing_threshold(self):
+        pred_arr, ref_arr = case_simple_underpredicted()
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            # tolerance 0.5 from the spacing, and an explicit 0.5, are not defaults
+            Metric.NSD_DM(
+                reference_arr=ref_arr, prediction_arr=pred_arr, voxelspacing=(0.5, 1.0)
+            )
+            Metric.NSD_DM(
+                reference_arr=ref_arr,
+                prediction_arr=pred_arr,
+                voxelspacing=(1.0, 1.0),
+                threshold=0.5,
+            )
 
     def test_nsd_dm_default_tolerance_without_voxelspacing_warns(self):
         pred_arr, ref_arr = case_simple_underpredicted()

@@ -39,7 +39,7 @@ def _compute_normalized_surface_dice_deepmind(
         reference (np.ndarray): The reference mask (non-zero is foreground)
         prediction (np.ndarray): The prediction mask (non-zero is foreground)
         voxelspacing (tuple[float, ...] | None, optional): The voxel spacing per axis, in the same axis order as the arrays. If None, unit spacing is used. Defaults to None.
-        threshold (float | None, optional): The tolerance for the surface distance in real world coordinates (the unit of voxelspacing). This is DeepMind's `tolerance_mm`; it is named `threshold` here for consistency with Metric.NSD. If None, the minimum voxel spacing is used, as in Metric.NSD. If voxelspacing is None, the threshold is set to 0.5. Defaults to None.
+        threshold (float | None, optional): The tolerance for the surface distance in real world coordinates (the unit of voxelspacing). This is DeepMind's `tolerance_mm`; it is named `threshold` here for consistency with Metric.NSD. If None, the minimum voxel spacing is used, as in Metric.NSD. If voxelspacing is None, the threshold is set to 0.5. Within Panoptica_Evaluator a voxel spacing is always passed (unit spacing if none is given), so the default there is the smallest spacing (1.0 for unit spacing). Defaults to None.
 
     Returns:
         float: The surface dice in [0, 1]. NaN if both masks are empty.
@@ -57,11 +57,14 @@ def _compute_normalized_surface_dice_deepmind(
 
     # if threshold is None, use the minimum voxel spacing as the threshold (same rule as Metric.NSD)
     if threshold is None:
-        threshold = min(voxelspacing) if voxelspacing is not None else 0.5
-    if threshold == 0.5:
-        warnings.warn(
-            "The threshold is set to 0.5, which is the default value, which may not be appropriate for your data."
-        )
+        if voxelspacing is not None:
+            threshold = min(voxelspacing)
+        else:
+            # Warn only for this fallback, not for an explicit or spacing-derived 0.5
+            threshold = 0.5
+            warnings.warn(
+                "The threshold is set to 0.5, which is the default value, which may not be appropriate for your data."
+            )
     if voxelspacing is None:
         voxelspacing = (1.0,) * reference.ndim
 
