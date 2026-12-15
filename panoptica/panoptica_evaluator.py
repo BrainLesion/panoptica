@@ -6,7 +6,10 @@ from panoptica.panoptica_pipeline import _phase_instance_approximation
 from time import perf_counter
 from typing import Literal, Union
 from typing import TYPE_CHECKING
-from panoptica.instance_approximator import InstanceApproximator
+from panoptica.instance_approximator import (
+    InstanceApproximator,
+    OneHotConnectedComponentsInstanceApproximator,
+)
 from panoptica.instance_matcher import InstanceMatchingAlgorithm, ThresholdBasedMatching
 from panoptica.metrics import Metric
 from panoptica.panoptica_result import PanopticaResult, PanopticaAUTCResult
@@ -31,6 +34,7 @@ from panoptica.utils.segmentation_class import (
     LabelGroup,
     _NoSegmentationClassGroups,
 )
+from panoptica.utils.label_group import LabelPartGroup
 from panoptica.panoptica_pipeline import (
     _panoptic_evaluate,
     _panoptic_evaluate_region_wise,
@@ -111,6 +115,23 @@ class Panoptica_Evaluator(SupportsConfig):
         if segmentation_class_groups is None:
             segmentation_class_groups = _NoSegmentationClassGroups()
         self.__segmentation_class_groups = segmentation_class_groups
+        if (
+            expected_input != InputType.MATCHED_INSTANCE
+            and getattr(instance_matcher, "_matching_dilation", None)
+            and (
+                isinstance(
+                    instance_approximator,
+                    OneHotConnectedComponentsInstanceApproximator,
+                )
+                or any(
+                    isinstance(segmentation_class_groups[k], LabelPartGroup)
+                    for k in segmentation_class_groups.keys()
+                )
+            )
+        ):
+            raise ValueError(
+                "matching_dilation is not supported for part labels (LabelPartGroup) or one-hot input (OneHotConnectedComponentsInstanceApproximator)."
+            )
 
         self.__edge_case_handler = (
             edge_case_handler if edge_case_handler is not None else EdgeCaseHandler()
