@@ -14,6 +14,7 @@ from panoptica.metrics import Metric
 from panoptica.panoptica_evaluator import Panoptica_Evaluator
 from panoptica.panoptica_result import MetricCouldNotBeComputedException
 from panoptica.utils.processing_pair import SemanticPair
+from panoptica.utils.label_group import LabelPartGroup
 from panoptica.utils.segmentation_class import SegmentationClassGroups
 import sys
 from pathlib import Path
@@ -249,6 +250,105 @@ class Test_Panoptica_Evaluator(unittest.TestCase):
         self.assertEqual(result.sq, 0.0)
         self.assertEqual(result.pq, 0.0)
         self.assertEqual(result.sq_assd, np.inf)
+
+    def test_simple_evaluation_NSD_DM_anisotropic(self):
+        a = np.zeros([50, 50], dtype=np.uint16)
+        b = a.copy().astype(a.dtype)
+        a[20:40, 10:20] = 1
+        b[20:35, 10:20] = 2
+        voxelspacing = (2.0, 0.5)
+
+        evaluator = Panoptica_Evaluator(
+            expected_input=InputType.SEMANTIC,
+            instance_approximator=ConnectedComponentsInstanceApproximator(),
+            instance_matcher=NaiveThresholdMatching(),
+            instance_metrics=[Metric.NSD_DM],
+        )
+
+        result = evaluator.evaluate(b, a, voxelspacing=voxelspacing)["ungrouped"]
+        self.assertEqual(result.tp, 1)
+        # The evaluator crops each instance pair before computing the metric; the
+        # result must equal the metric computed directly on the full arrays.
+        expected = Metric.NSD_DM(
+            reference_arr=a != 0, prediction_arr=b != 0, voxelspacing=voxelspacing
+        )
+        self.assertAlmostEqual(result.sq_nsd_dm, expected)
+        self.assertGreater(result.sq_nsd_dm, 0.0)
+        self.assertLess(result.sq_nsd_dm, 1.0)
+
+    def test_simple_evaluation_NSD_DM_no_match(self):
+        a = np.zeros([50, 50], dtype=np.uint16)
+        b = a.copy().astype(a.dtype)
+        a[20:40, 10:20] = 1
+        b[5:10, 30:40] = 1
+
+        evaluator = Panoptica_Evaluator(
+            expected_input=InputType.SEMANTIC,
+            instance_approximator=ConnectedComponentsInstanceApproximator(),
+            instance_matcher=NaiveThresholdMatching(),
+            instance_metrics=[Metric.NSD_DM],
+        )
+
+        result = evaluator.evaluate(b, a)["ungrouped"]
+        self.assertEqual(result.tp, 0)
+        self.assertEqual(result.sq_nsd_dm, 0.0)
+
+    def test_simple_evaluation_NSD_DM_global_disjoint(self):
+        # The masks share no voxel, but their surfaces touch (case_simple_nooverlap)
+        pred_arr = np.array(
+            [
+                [0, 1, 0, 1],
+                [0, 1, 0, 1],
+                [0, 1, 0, 0],
+                [0, 1, 0, 0],
+            ]
+        )
+        ref_arr = np.array(
+            [
+                [1, 0, 1, 0],
+                [1, 0, 1, 0],
+                [1, 0, 1, 1],
+                [1, 0, 1, 1],
+            ]
+        )
+
+        evaluator = Panoptica_Evaluator(
+            expected_input=InputType.SEMANTIC,
+            instance_approximator=ConnectedComponentsInstanceApproximator(),
+            instance_matcher=NaiveThresholdMatching(),
+            instance_metrics=[Metric.DSC],
+            global_metrics=[Metric.DSC, Metric.NSD_DM],
+        )
+
+        result = evaluator.evaluate(pred_arr, ref_arr)["ungrouped"]
+        self.assertEqual(result.global_bin_dsc, 0.0)
+        self.assertGreater(result.global_bin_nsd_dm, 0.0)
+
+    def _evaluate_NSD_DM_part_group(self, shape):
+        # A thing (label 1) with a part (label 2) inside it
+        arr = np.zeros(shape, dtype=np.uint16)
+        arr[tuple(slice(5, 20) for _ in shape)] = 1
+        arr[tuple(slice(10, 15) for _ in shape)] = 2
+
+        evaluator = Panoptica_Evaluator(
+            expected_input=InputType.SEMANTIC,
+            instance_approximator=ConnectedComponentsInstanceApproximator(),
+            instance_matcher=NaiveThresholdMatching(),
+            segmentation_class_groups=SegmentationClassGroups(
+                {"part": LabelPartGroup([1], [2], False)}
+            ),
+            instance_metrics=[Metric.DSC, Metric.NSD_DM],
+        )
+        return evaluator.evaluate(arr, arr.copy())
+
+    def test_NSD_DM_rejects_part_group_2D(self):
+        # The class axis of the one-hot data must not be scored as a spatial axis
+        with self.assertRaisesRegex(ValueError, "LabelPartGroup"):
+            self._evaluate_NSD_DM_part_group((25, 25))
+
+    def test_NSD_DM_rejects_part_group_3D(self):
+        with self.assertRaisesRegex(ValueError, "LabelPartGroup"):
+            self._evaluate_NSD_DM_part_group((25, 25, 25))
 
     def test_pred_empty(self):
         a = np.zeros([50, 50], np.uint16)

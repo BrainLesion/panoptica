@@ -261,6 +261,15 @@ def _evaluate_instance(
         and n_ref_labels is not None
     )
 
+    # Spatial metrics get one-hot data as (num_classes, *spatial_shape). NSD_DM would
+    # treat the class axis as a spatial axis (2D) or reject the extra axis (3D), and
+    # combining per-part surfaces into one score is not defined, so reject it here.
+    if is_flattened_onehot and Metric.NSD_DM in eval_metrics:
+        raise ValueError(
+            "Metric.NSD_DM does not support LabelPartGroup (part label) data. "
+            "Remove NSD_DM from the instance metrics for groups with part labels."
+        )
+
     # Set default voxelspacing based on original or current array dimensions
     if voxelspacing is None:
         if is_flattened_onehot:

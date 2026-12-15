@@ -102,7 +102,8 @@ panopticacli = "panoptica.cli:app"
 [tool.ruff]
 line-length = 88
 target-version = "py310"
-extend-exclude = ["docs", "examples", "benchmark"]
+# _deepmind_surface_distance is vendored third-party code kept verbatim (see its NOTICE.md).
+extend-exclude = ["docs", "examples", "benchmark", "panoptica/metrics/_deepmind_surface_distance"]
 
 [tool.ruff.lint]
 # E/W: pycodestyle, F: pyflakes, UP: pyupgrade, B: bugbear.
