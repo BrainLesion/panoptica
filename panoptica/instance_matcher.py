@@ -8,6 +8,7 @@ import numpy as np
 from panoptica._functionals import (
     _calc_matching_metric_of_overlapping_labels,
     _calc_matching_metric_of_overlapping_partlabels,
+    _get_orig_onehotcc_structure,
     _map_labels,
 )
 from panoptica.metrics import Metric
@@ -33,6 +34,34 @@ class MatchingContext:
     def is_part_group(self) -> bool:
         """Check if this context represents a part group."""
         return isinstance(self.label_group, LabelPartGroup)
+
+
+def _spatial_instance_map(
+    arr: np.ndarray, context: MatchingContext | None, matching_metric: Metric
+):
+    """Return the instance map a spatial matching metric can use.
+
+    One-hot data (from OneHotConnectedComponentsInstanceApproximator, which part
+    groups always use) arrives flattened to 1-D, with
+    ``(n_ref_labels + 1) * prod(processing_pair_orig_shape)`` elements. For spatial
+    metrics, such an array is reshaped to ``(n_ref_labels + 1, *orig_shape)`` and
+    reduced to channel 0, the instance map of all foreground, so distances use the
+    original voxelspacing. Non-spatial metrics (e.g. IoU, DSC) and all other
+    arrays, including real 1-D inputs, are returned unchanged.
+    """
+    if (
+        matching_metric.requires_spatial
+        and context is not None
+        and arr.ndim == 1
+        and context.processing_pair_orig_shape is not None
+        and context.n_ref_labels is not None
+        and arr.size
+        == (context.n_ref_labels + 1) * np.prod(context.processing_pair_orig_shape)
+    ):
+        return _get_orig_onehotcc_structure(
+            arr, context.n_ref_labels, context.processing_pair_orig_shape
+        )[0]
+    return arr
 
 
 class InstanceMatchingAlgorithm(SupportsConfig, metaclass=ABCMeta):
@@ -162,8 +191,8 @@ class InstanceMatchingAlgorithm(SupportsConfig, metaclass=ABCMeta):
             )
         else:
             return _calc_matching_metric_of_overlapping_labels(
-                pred_arr,
-                ref_arr,
+                _spatial_instance_map(pred_arr, context, matching_metric),
+                _spatial_instance_map(ref_arr, context, matching_metric),
                 ref_labels,
                 matching_metric=matching_metric,
                 voxelspacing=voxelspacing,
@@ -518,8 +547,12 @@ class MaximizeMergeMatching(ThresholdBasedMatching):
         score_ref: dict[int, float] = {}
 
         pred_arr, ref_arr = (
-            unmatched_instance_pair.prediction_arr,
-            unmatched_instance_pair.reference_arr,
+            _spatial_instance_map(
+                unmatched_instance_pair.prediction_arr, context, self._matching_metric
+            ),
+            _spatial_instance_map(
+                unmatched_instance_pair.reference_arr, context, self._matching_metric
+            ),
         )
         voxelspacing = context.voxelspacing if context is not None else None
         mm_pairs = _calc_matching_metric_of_overlapping_labels(
@@ -543,6 +576,7 @@ class MaximizeMergeMatching(ThresholdBasedMatching):
                     ref_label,
                     unmatched_instance_pair,
                     voxelspacing=voxelspacing,
+                    context=context,
                 )
                 if new_score > score_ref[ref_label]:
                     labelmap.add_labelmap_entry(pred_label, ref_label)
@@ -565,11 +599,16 @@ class MaximizeMergeMatching(ThresholdBasedMatching):
         ref_label: int,
         unmatched_instance_pair: UnmatchedInstancePair,
         voxelspacing: tuple[float, ...] | None = None,
+        context: MatchingContext | None = None,
     ):
         pred_labels.append(new_pred_label)
         score = self._matching_metric(
-            unmatched_instance_pair.reference_arr,
-            prediction_arr=unmatched_instance_pair.prediction_arr,
+            _spatial_instance_map(
+                unmatched_instance_pair.reference_arr, context, self._matching_metric
+            ),
+            prediction_arr=_spatial_instance_map(
+                unmatched_instance_pair.prediction_arr, context, self._matching_metric
+            ),
             ref_instance_idx=ref_label,
             pred_instance_idx=pred_labels,
             voxelspacing=voxelspacing,
