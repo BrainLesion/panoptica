@@ -39,7 +39,8 @@ from panoptica.instance_matcher import (
 )
 from panoptica.metrics import Metric
 from panoptica.utils.processing_pair import UnmatchedInstancePair
-from panoptica.utils.label_group import LabelPartGroup
+from panoptica.utils.label_group import LabelGroup, LabelPartGroup
+from panoptica._functionals import _expand_labels
 from unit_tests.unit_test_utils import (
     case_simple_identical,
     case_simple_nooverlap,
@@ -920,3 +921,160 @@ class Test_Matcher_Voxelspacing(unittest.TestCase):
                     instance_metrics=[Metric.DSC],
                 )
                 self.assertEqual(evaluator.evaluate(pred, ref)["ungrouped"].tp, 1)
+
+
+class Test_Matching_Dilation(unittest.TestCase):
+    """matching_dilation grows instances (without overlap) for matching only."""
+
+    def setUp(self) -> None:
+        disable_citation_reminder()
+        return super().setUp()
+
+    def _gap_pair(self):
+        ref = np.zeros((30, 40), np.uint16)
+        pred = ref.copy()
+        ref[10:16, 10:16] = 1
+        pred[10:16, 17:23] = 1  # one background voxel between them along axis 1
+        # IoU after growing both by 2 (unit spacing): 0.128
+        return pred, ref
+
+    def _evaluator(self, matcher_cls, matching_dilation):
+        return Panoptica_Evaluator(
+            expected_input=InputType.UNMATCHED_INSTANCE,
+            instance_matcher=matcher_cls(
+                matching_metric=Metric.IOU,
+                matching_threshold=0.1,
+                matching_dilation=matching_dilation,
+            ),
+            instance_metrics=[Metric.DSC],
+        )
+
+    def test_expand_labels_matches_skimage(self):
+        from skimage.segmentation import expand_labels
+
+        rng = np.random.default_rng(0)
+        arr = np.zeros((40, 50), np.int32)
+        for label in range(1, 9):
+            y, x = rng.integers(0, 38, 2)
+            arr[y : y + 2, x : x + 2] = label
+        for distance, spacing in ((3, (1.0, 1.0)), (4, (2.0, 1.0)), (2.5, (1.0, 0.5))):
+            with self.subTest(distance=distance, spacing=spacing):
+                np.testing.assert_array_equal(
+                    _expand_labels(arr, distance, spacing),
+                    expand_labels(arr, distance, spacing=spacing),
+                )
+
+    def test_dilation_matches_nearby_instances(self):
+        pred, ref = self._gap_pair()
+        for matcher_cls in (
+            NaiveThresholdMatching,
+            MaxBipartiteMatching,
+            MaximizeMergeMatching,
+        ):
+            with self.subTest(matcher=matcher_cls.__name__):
+                plain = self._evaluator(matcher_cls, None).evaluate(pred, ref)
+                dilated = self._evaluator(matcher_cls, 2.0).evaluate(pred, ref)
+                self.assertEqual(plain["ungrouped"].tp, 0)
+                self.assertEqual(dilated["ungrouped"].tp, 1)
+                # Evaluated metrics use the original (non-overlapping) masks
+                self.assertEqual(dilated["ungrouped"].sq_dsc, 0.0)
+
+    def test_dilation_in_voxelspacing_units(self):
+        pred, ref = self._gap_pair()
+        evaluator = self._evaluator(NaiveThresholdMatching, 2.0)
+        # The gap is 1 voxel along axis 1: 1 unit with spacing 1, 4 units with spacing 4
+        unit = evaluator.evaluate(pred, ref, voxelspacing=(1.0, 1.0))
+        coarse = evaluator.evaluate(pred, ref, voxelspacing=(1.0, 4.0))
+        self.assertEqual(unit["ungrouped"].tp, 1)
+        self.assertEqual(coarse["ungrouped"].tp, 0)
+
+    def test_dilation_does_not_merge_neighbours(self):
+        ref = np.zeros((20, 40), np.uint16)
+        pred = ref.copy()
+        ref[5:10, 10:15] = 1
+        ref[5:10, 22:27] = 2
+        pred[5:10, 16:20] = 1  # 1 voxel from reference 1, 2 voxels from reference 2
+        matcher = NaiveThresholdMatching(
+            matching_metric=Metric.IOU, matching_threshold=0.1, matching_dilation=2.0
+        )
+        matched = matcher.match_instances(
+            UnmatchedInstancePair(prediction_arr=pred, reference_arr=ref)
+        )
+        self.assertEqual(matched.matched_instances, [1])
+        # The grown reference instances stay separate labels
+        grown = _expand_labels(ref, 2.0)
+        self.assertEqual(sorted(np.unique(grown)), [0, 1, 2])
+
+    def test_zero_dilation_is_unchanged(self):
+        pred, ref = self._gap_pair()
+        pred[10:16, 14:17] = 1  # now overlapping
+        for dilation in (None, 0):
+            with self.subTest(dilation=dilation):
+                result = self._evaluator(NaiveThresholdMatching, dilation).evaluate(
+                    pred, ref
+                )
+                self.assertEqual(result["ungrouped"].tp, 1)
+                self.assertAlmostEqual(
+                    result["ungrouped"].sq_dsc,
+                    Metric.DSC(reference_arr=ref, prediction_arr=pred),
+                )
+
+    def test_invalid_dilation(self):
+        for dilation in (-1.0, "2", True, float("nan"), float("inf"), 1j):
+            with self.subTest(dilation=dilation):
+                with self.assertRaises(ValueError):
+                    NaiveThresholdMatching(matching_dilation=dilation)
+
+    def test_part_labels_and_onehot_not_supported(self):
+        # Rejected when the evaluator is built, before any group is evaluated
+        groups = SegmentationClassGroups(
+            {"a": LabelGroup([1]), "Part": LabelPartGroup([1], [2], False)}
+        )
+        setups = {
+            "part": dict(
+                instance_approximator=ConnectedComponentsInstanceApproximator(),
+                segmentation_class_groups=groups,
+            ),
+            "onehot": dict(
+                instance_approximator=OneHotConnectedComponentsInstanceApproximator(),
+            ),
+        }
+        for name, setup in setups.items():
+            with self.subTest(input=name):
+                with self.assertRaises(ValueError):
+                    Panoptica_Evaluator(
+                        expected_input=InputType.SEMANTIC,
+                        instance_matcher=NaiveThresholdMatching(matching_dilation=1.0),
+                        instance_metrics=[Metric.DSC],
+                        **setup,
+                    )
+        # Direct matcher use with a part-group context is rejected as well
+        pred, ref = self._gap_pair()
+        with self.assertRaises(ValueError):
+            NaiveThresholdMatching(matching_dilation=1.0).match_instances(
+                UnmatchedInstancePair(prediction_arr=pred, reference_arr=ref),
+                label_group=LabelPartGroup([1], [2], False),
+            )
+
+    def test_dilation_not_limited_by_array_border(self):
+        # Instances touching the array border (as after cropping) must grow as if
+        # the array were larger
+        from skimage.segmentation import expand_labels
+
+        ref = np.zeros((6, 12), np.uint16)
+        pred = ref.copy()
+        ref[:, 0:3] = 1
+        pred[:, 6:9] = 1
+        matcher = NaiveThresholdMatching(matching_dilation=4.0)
+        scoring = matcher._scoring_pair(
+            UnmatchedInstancePair(prediction_arr=pred, reference_arr=ref), None
+        )
+        big_ref = expand_labels(np.pad(ref, 10), 4.0)
+        big_pred = expand_labels(np.pad(pred, 10), 4.0)
+        self.assertAlmostEqual(
+            Metric.IOU(
+                reference_arr=scoring.reference_arr,
+                prediction_arr=scoring.prediction_arr,
+            ),
+            Metric.IOU(reference_arr=big_ref, prediction_arr=big_pred),
+        )

@@ -19,7 +19,7 @@ Computing instance-wise segmentation quality metrics for 2D and 3D semantic- and
 The package provides three core modules:
 
 1. Instance Approximator: instance approximation algorithms to extract instances from semantic segmentation maps/model outputs.
-2. Instance Matcher: matches predicted instances with reference instances.
+2. Instance Matcher: matches predicted instances with reference instances. Nearby instances that don't overlap (e.g. small, slightly shifted lesions) can be matched by growing them before matching, with the matchers' `matching_dilation` option.
 3. Instance Evaluator: computes segmentation and detection quality metrics for pairs of predicted - and reference segmentation maps.
 
 ![workflow_figure](https://github.com/BrainLesion/panoptica/blob/main/examples/figures/workflow.png?raw=true)

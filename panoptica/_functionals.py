@@ -154,6 +154,38 @@ def _get_orig_onehotcc_structure(
 # -------------------- LABEL MATCHING & OVERLAP CALCULATION --------------------
 
 
+def _expand_labels(
+    label_arr: np.ndarray,
+    distance: float,
+    voxelspacing: tuple[float, ...] | None = None,
+) -> np.ndarray:
+    """Grow every labelled instance into the background, without overlap.
+
+    Each background voxel within ``distance`` of an instance gets the label of the
+    nearest instance, so instances grow until they meet but never overlap or merge.
+    This matches ``skimage.segmentation.expand_labels``, with the distance in the
+    unit of ``voxelspacing``.
+
+    Args:
+        label_arr: Instance label map (0 is background).
+        distance: Maximum growth distance, in the unit of voxelspacing.
+        voxelspacing: Voxel spacing per axis. None means unit spacing.
+
+    Returns:
+        np.ndarray: The expanded label map, with the same shape and dtype.
+    """
+    if distance <= 0 or not label_arr.any():
+        return label_arr
+    background = label_arr == 0
+    distances, nearest = distance_transform_edt(
+        background, sampling=voxelspacing, return_indices=True
+    )
+    grow = background & (distances <= distance)
+    expanded = label_arr.copy()
+    expanded[grow] = label_arr[tuple(axis[grow] for axis in nearest)]
+    return expanded
+
+
 def _calc_overlapping_labels(
     prediction_arr: np.ndarray,
     reference_arr: np.ndarray,

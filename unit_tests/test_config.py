@@ -28,6 +28,7 @@ from panoptica import (
     MaxBipartiteMatching,
     Panoptica_Evaluator,
 )
+from panoptica.instance_matcher import MaximizeMergeMatching
 from pathlib import Path
 import numpy as np
 import random
@@ -174,6 +175,20 @@ class Test_Datatypes(unittest.TestCase):
 
                 self.assertEqual(d._matching_metric, t._matching_metric)
                 self.assertEqual(d._matching_threshold, t._matching_threshold)
+
+    def test_matching_dilation_config(self):
+        for matcher_cls in (
+            NaiveThresholdMatching,
+            MaxBipartiteMatching,
+            MaximizeMergeMatching,
+        ):
+            for dilation in (None, 2.5):
+                with self.subTest(matcher=matcher_cls.__name__, dilation=dilation):
+                    t = matcher_cls(matching_dilation=dilation)
+                    t.save_to_config(test_file)
+                    d = matcher_cls.load_from_config(test_file)
+                    os.remove(test_file)
+                    self.assertEqual(d._matching_dilation, t._matching_dilation)
 
     def test_MetricZeroTPEdgeCaseHandling_config(self):
         for iter in range(10):
