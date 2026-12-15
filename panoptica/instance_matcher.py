@@ -1,7 +1,7 @@
 """Algorithms for matching predicted instances to reference instances."""
 
 from abc import ABCMeta, abstractmethod
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import numpy as np
 
@@ -147,9 +147,12 @@ class InstanceMatchingAlgorithm(SupportsConfig, metaclass=ABCMeta):
 
         # Matching may score a modified copy (e.g. with expanded instances), but the
         # resulting labelmap is always applied to the original arrays
+        scoring_pair, scoring_context = self._scoring_pair(
+            unmatched_instance_pair, context
+        )
         instance_labelmap = self._match_instances(
-            self._scoring_pair(unmatched_instance_pair, context),
-            context,
+            scoring_pair,
+            scoring_context,
             **kwargs,
         )
 
@@ -159,13 +162,14 @@ class InstanceMatchingAlgorithm(SupportsConfig, metaclass=ABCMeta):
         self,
         unmatched_instance_pair: UnmatchedInstancePair,
         context: MatchingContext | None,
-    ) -> UnmatchedInstancePair:
-        """Return the instance pair that matching scores are computed on.
+    ) -> tuple[UnmatchedInstancePair, MatchingContext | None]:
+        """Return the instance pair (and its matching context) that matching scores are computed on.
 
-        The default is the input pair itself. Subclasses may return a modified copy;
-        it only affects which instances are matched, not the evaluated metrics.
+        The default is the input pair and context themselves. Subclasses may return a
+        modified copy; it only affects which instances are matched, not the evaluated
+        metrics.
         """
-        return unmatched_instance_pair
+        return unmatched_instance_pair, context
 
     def _calculate_matching_metric_pairs(
         self,
@@ -297,14 +301,14 @@ class ThresholdBasedMatching(InstanceMatchingAlgorithm):
         self,
         unmatched_instance_pair: UnmatchedInstancePair,
         context: MatchingContext | None,
-    ) -> UnmatchedInstancePair:
+    ) -> tuple[UnmatchedInstancePair, MatchingContext | None]:
         """Expand all instances by ``matching_dilation`` (if set) before scoring.
 
         Instances grow into the background without overlapping each other, see
         ``_expand_labels``. The distance is in the unit of voxelspacing.
         """
         if not self._matching_dilation:
-            return unmatched_instance_pair
+            return unmatched_instance_pair, context
         # _spatial_instance_map returns a different array exactly for flattened
         # one-hot input, which (like part labels) has no plain spatial label map
         if context is not None and (
@@ -321,10 +325,14 @@ class ThresholdBasedMatching(InstanceMatchingAlgorithm):
         # The arrays may be cropped close to the instances (e.g. crop_at_start), so
         # pad them first: otherwise growth would stop at the array border. Only the
         # labelmap of this pair is used, so its shape may differ from the input.
+        # The padding is computed per axis, so a fine axis does not inflate the others.
         ndim = unmatched_instance_pair.reference_arr.ndim
         spacing = voxelspacing if voxelspacing is not None else (1.0,) * ndim
-        pad = int(np.ceil(self._matching_dilation / min(spacing)))
-        return UnmatchedInstancePair(
+        pad = [
+            (n, n)
+            for n in (int(np.ceil(self._matching_dilation / sp)) for sp in spacing)
+        ]
+        scoring_pair = UnmatchedInstancePair(
             prediction_arr=_expand_labels(
                 np.pad(unmatched_instance_pair.prediction_arr, pad),
                 self._matching_dilation,
@@ -336,6 +344,14 @@ class ThresholdBasedMatching(InstanceMatchingAlgorithm):
                 voxelspacing,
             ),
         )
+        # The padded arrays have a new shape: record it in the context, so they are
+        # never mistaken for flattened one-hot data (see _spatial_instance_map)
+        if context is not None:
+            context = replace(
+                context,
+                processing_pair_orig_shape=scoring_pair.reference_arr.shape,
+            )
+        return scoring_pair, context
 
     @classmethod
     def _yaml_repr(cls, node) -> dict:

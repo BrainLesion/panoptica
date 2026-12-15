@@ -36,6 +36,7 @@ from panoptica.instance_matcher import (
     NaiveThresholdMatching,
     MaxBipartiteMatching,
     MaximizeMergeMatching,
+    MatchingContext,
 )
 from panoptica.metrics import Metric
 from panoptica.utils.processing_pair import UnmatchedInstancePair
@@ -950,14 +951,24 @@ class Test_Matching_Dilation(unittest.TestCase):
         )
 
     def test_expand_labels_matches_skimage(self):
+        import inspect
+
         from skimage.segmentation import expand_labels
 
+        # expand_labels only accepts spacing from scikit-image 0.23 on; panoptica
+        # supports 0.22, so compare anisotropic spacing only where available
+        has_spacing = "spacing" in inspect.signature(expand_labels).parameters
         rng = np.random.default_rng(0)
         arr = np.zeros((40, 50), np.int32)
         for label in range(1, 9):
             y, x = rng.integers(0, 38, 2)
             arr[y : y + 2, x : x + 2] = label
-        for distance, spacing in ((3, (1.0, 1.0)), (4, (2.0, 1.0)), (2.5, (1.0, 0.5))):
+        np.testing.assert_array_equal(
+            _expand_labels(arr, 3, (1.0, 1.0)), expand_labels(arr, 3)
+        )
+        if not has_spacing:
+            return
+        for distance, spacing in ((4, (2.0, 1.0)), (2.5, (1.0, 0.5))):
             with self.subTest(distance=distance, spacing=spacing):
                 np.testing.assert_array_equal(
                     _expand_labels(arr, distance, spacing),
@@ -1066,7 +1077,7 @@ class Test_Matching_Dilation(unittest.TestCase):
         ref[:, 0:3] = 1
         pred[:, 6:9] = 1
         matcher = NaiveThresholdMatching(matching_dilation=4.0)
-        scoring = matcher._scoring_pair(
+        scoring, _ = matcher._scoring_pair(
             UnmatchedInstancePair(prediction_arr=pred, reference_arr=ref), None
         )
         big_ref = expand_labels(np.pad(ref, 10), 4.0)
@@ -1078,3 +1089,34 @@ class Test_Matching_Dilation(unittest.TestCase):
             ),
             Metric.IOU(reference_arr=big_ref, prediction_arr=big_pred),
         )
+
+    def test_dilation_padding_per_axis(self):
+        ref = np.zeros((20, 10, 10), np.uint16)
+        pred = ref.copy()
+        ref[5:10, 3:6, 3:6] = 1
+        pred[11:16, 3:6, 3:6] = 1
+        matcher = NaiveThresholdMatching(matching_dilation=2.0)
+        scoring, _ = matcher._scoring_pair(
+            UnmatchedInstancePair(prediction_arr=pred, reference_arr=ref),
+            MatchingContext(voxelspacing=(0.5, 1.0, 1.0)),
+        )
+        # 2 / 0.5 = 4 voxels of padding on the fine axis, 2 on the others
+        self.assertEqual(scoring.reference_arr.shape, (28, 14, 14))
+
+    def test_dilated_1d_input_not_mistaken_for_onehot(self):
+        # After padding, a real 1-D array of length 20 has the size a one-hot array
+        # (n_ref_labels + 1) * 10 would have for the original length 10
+        ref = np.zeros(10, np.uint16)
+        pred = ref.copy()
+        ref[2:4] = 1
+        pred[6:8] = 1
+        matcher = NaiveThresholdMatching(
+            matching_metric=Metric.CEDI, matching_threshold=3.0, matching_dilation=5.0
+        )
+        matched = matcher.match_instances(
+            UnmatchedInstancePair(prediction_arr=pred, reference_arr=ref),
+            n_ref_labels=1,
+            processing_pair_orig_shape=(10,),
+        )
+        # The expanded instances' centres are 4 apart, more than the threshold of 3
+        self.assertEqual(matched.matched_instances, [])
