@@ -37,6 +37,7 @@ from panoptica.instance_matcher import (
     MaxBipartiteMatching,
     MaximizeMergeMatching,
     MatchingContext,
+    _spatial_instance_map,
 )
 from panoptica.metrics import Metric
 from panoptica.utils.processing_pair import UnmatchedInstancePair
@@ -904,6 +905,18 @@ class Test_Matcher_Voxelspacing(unittest.TestCase):
                     instance_metrics=[Metric.IOU],
                 )
                 self.assertEqual(evaluator.evaluate(pred, ref)["c"].tp, 0)
+
+    def test_onehot_detection_with_numpy_label_count(self):
+        # n_ref_labels can be a NumPy scalar of the input dtype: uint8(255) + 1
+        # wraps to 0, which must not prevent recognising flattened one-hot data
+        orig_shape = (2, 3)
+        stacked = np.zeros((256, *orig_shape), np.uint16)
+        stacked[0, 0, 1] = 1
+        context = MatchingContext(
+            n_ref_labels=np.uint8(255), processing_pair_orig_shape=orig_shape
+        )
+        restored = _spatial_instance_map(stacked.ravel(), context, Metric.ASSD)
+        np.testing.assert_array_equal(restored, stacked[0])
 
     def test_1d_input_matching(self):
         # A real 1-D input is not flattened one-hot data and must not be reshaped

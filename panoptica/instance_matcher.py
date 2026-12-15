@@ -56,12 +56,16 @@ def _spatial_instance_map(
         and arr.ndim == 1
         and context.processing_pair_orig_shape is not None
         and context.n_ref_labels is not None
-        and arr.size
-        == (context.n_ref_labels + 1) * np.prod(context.processing_pair_orig_shape)
     ):
-        return _get_orig_onehotcc_structure(
-            arr, context.n_ref_labels, context.processing_pair_orig_shape
-        )[0]
+        # n_ref_labels may be a NumPy scalar of the input dtype (e.g. uint8), where
+        # n_ref_labels + 1 could overflow, so compute with Python ints
+        n_ref_labels = int(context.n_ref_labels)
+        if arr.size == (n_ref_labels + 1) * int(
+            np.prod(context.processing_pair_orig_shape)
+        ):
+            return _get_orig_onehotcc_structure(
+                arr, n_ref_labels, context.processing_pair_orig_shape
+            )[0]
     return arr
 
 
@@ -124,7 +128,7 @@ class InstanceMatchingAlgorithm(SupportsConfig, metaclass=ABCMeta):
             label_group: The label group object for this group.
             n_ref_labels: Number of reference labels.
             processing_pair_orig_shape: Original shape of the processing pair.
-            voxelspacing: Voxel spacing per axis, used by spatial matching metrics (e.g. ASSD, HD95, NSD). None means unit spacing.
+            voxelspacing: Voxel spacing per axis, used by spatial matching metrics (e.g. ASSD, HD95, NSD). If None, no spacing is passed to the metric: distances are then in voxels, and NSD falls back to its 0.5 tolerance instead of the smallest spacing.
             **kwargs: Additional keyword arguments.
 
         Returns:
