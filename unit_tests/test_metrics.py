@@ -570,6 +570,15 @@ class Test_NSD_DM(unittest.TestCase):
         )
         self.assertEqual(default, explicit)
 
+    def test_nsd_dm_rejects_unequal_shapes(self):
+        # (2, 1) and (2, 2) would broadcast to the same shape without the check
+        reference = np.ones((2, 1), bool)
+        prediction = np.ones((2, 2), bool)
+        with self.assertRaises(ValueError):
+            Metric.NSD_DM(
+                reference_arr=reference, prediction_arr=prediction, threshold=1.0
+            )
+
     def test_nsd_dm_empty_masks(self):
         ref_arr = np.zeros((16, 16), bool)
         pred_arr = np.zeros((16, 16), bool)

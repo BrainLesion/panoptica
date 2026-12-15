@@ -43,9 +43,17 @@ def _compute_normalized_surface_dice_deepmind(
 
     Returns:
         float: The surface dice in [0, 1]. NaN if both masks are empty.
+
+    Raises:
+        ValueError: If reference and prediction have different shapes.
     """
     reference = np.asarray(reference).astype(bool)
     prediction = np.asarray(prediction).astype(bool)
+    if reference.shape != prediction.shape:
+        # DeepMind's implementation would broadcast compatible shapes silently
+        raise ValueError(
+            f"NSD_DM requires reference and prediction of the same shape, got {reference.shape} and {prediction.shape}"
+        )
 
     # if threshold is None, use the minimum voxel spacing as the threshold (same rule as Metric.NSD)
     if threshold is None:
