@@ -451,10 +451,14 @@ class MaxBipartiteMatching(ThresholdBasedMatching):
         # Pairs that cannot match get a cost above every known cost
         small_number = 1e-6
         if self._matching_metric.decreasing and costs:
-            # Distance costs are unbounded, so the penalty must also exceed the total
-            # cost of any set of valid pairs: then an assignment with more valid pairs
-            # is always cheaper than one with fewer (more matches first, then the
-            # smallest total distance)
+            # Scores of such metrics are unbounded and may be negative (e.g. RVD).
+            # Shift them so the smallest valid cost is 0; adding the same constant to
+            # every valid pair keeps the order of assignments with equally many pairs.
+            lowest = min(costs.values())
+            costs = {pair: cost - lowest for pair, cost in costs.items()}
+            # The penalty must also exceed the total cost of any set of valid pairs:
+            # then an assignment with more valid pairs is always cheaper than one with
+            # fewer (more matches first, then the smallest total score)
             n_assignments = min(len(ref_labels), len(pred_labels))
             default_cost = n_assignments * max(costs.values()) + 1.0
         else:

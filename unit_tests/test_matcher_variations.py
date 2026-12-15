@@ -770,6 +770,28 @@ class Test_Matcher_Metric_Direction(unittest.TestCase):
         labelmap = matcher._solve_bipartite_matching(cost_matrix, valid, [1, 2], [1, 2])
         self.assertEqual(labelmap.get_one_to_one_dictionary(), {2: 1, 1: 2})
 
+    def test_bipartite_negative_scores(self):
+        # RVD is lower-is-better and can be negative: three references, each with a
+        # one-voxel prediction inside, all score -0.9 and must all be matched
+        matcher = MaxBipartiteMatching(
+            matching_metric=Metric.RVD, matching_threshold=0.5
+        )
+        mm_pairs = [(-0.9, (i, i)) for i in (1, 2, 3)]
+        cost_matrix, valid = matcher._create_cost_matrix(
+            [1, 2, 3], [1, 2, 3], mm_pairs, matching_threshold=0.5
+        )
+        labelmap = matcher._solve_bipartite_matching(
+            cost_matrix, valid, [1, 2, 3], [1, 2, 3]
+        )
+        self.assertEqual(labelmap.get_one_to_one_dictionary(), {1: 1, 2: 2, 3: 3})
+
+        ref = np.zeros((10, 40), np.uint16)
+        pred = ref.copy()
+        for i, start in enumerate((2, 15, 28), start=1):
+            ref[2:4, start : start + 5] = i
+            pred[2, start] = i
+        self.assertEqual(self._evaluate(matcher, pred, ref).tp, 3)
+
     def _evaluate(self, matcher, pred, ref):
         evaluator = Panoptica_Evaluator(
             expected_input=InputType.UNMATCHED_INSTANCE,
