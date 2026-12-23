@@ -208,6 +208,10 @@ class EdgeCaseHandler(SupportsConfig):
                 Metric.RVAE: MetricZeroTPEdgeCaseHandling(
                     default_result=EdgeCaseResult.NAN,
                 ),
+                Metric.NSD_DM: MetricZeroTPEdgeCaseHandling(
+                    no_instances_result=EdgeCaseResult.NAN,
+                    default_result=EdgeCaseResult.ZERO,
+                ),
             }
         self.__listmetric_zeroTP_handling: dict[
             Metric, MetricZeroTPEdgeCaseHandling

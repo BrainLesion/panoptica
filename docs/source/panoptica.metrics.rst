@@ -44,6 +44,14 @@ panoptica.metrics.metrics module
    :undoc-members:
    :show-inheritance:
 
+panoptica.metrics.normalized\_surface\_dice\_deepmind module
+-------------------------------------------------------------
+
+.. automodule:: panoptica.metrics.normalized_surface_dice_deepmind
+   :members:
+   :undoc-members:
+   :show-inheritance:
+
 panoptica.metrics.relative\_volume\_difference module
 -----------------------------------------------------
 

@@ -52,6 +52,7 @@ _INSTANCE_METRIC_SPECS: list[tuple[Metric, str, bool]] = [
     (Metric.HD, "Hausdorff Distance", False),
     (Metric.HD95, "Hausdorff Distance 95", False),
     (Metric.NSD, "Normalized Surface Dice", False),
+    (Metric.NSD_DM, "Normalized Surface Dice (DeepMind)", False),
 ]
 
 
@@ -292,6 +293,7 @@ class PanopticaResult:
         self.global_bin_hd: float
         self.global_bin_hd95: float
         self.global_bin_nsd: float
+        self.global_bin_nsd_dm: float
         # endregion
 
         ##################
@@ -329,7 +331,11 @@ class PanopticaResult:
                 combi = pred_binary + ref_binary
                 combi[combi != 2] = 0
                 combi[combi != 0] = 1
-                is_edge_case = combi.sum() == 0
+                # NSD_DM measures surfaces, which can lie within tolerance of each other
+                # without the masks sharing a voxel, so only skip it when a mask is empty.
+                is_edge_case = combi.sum() == 0 and not (
+                    m == Metric.NSD_DM and pred_binary.any() and ref_binary.any()
+                )
                 if is_edge_case:
                     (
                         is_edge_case,
