@@ -273,6 +273,31 @@ class Test_Part_Metrics_Global_MultiChannel(unittest.TestCase):
         channel_dsc = part_result.get_channel_metrics("dsc")
         self.assertIsNotNone(channel_dsc)
 
+    def test_global_metrics_use_voxelspacing(self):
+        pred_masks, ref_masks = self.create_basic_masks()
+        ref_masks[5:20, 5:20] = 1
+        ref_masks[10:15, 10:15] = 2
+        pred_masks[6:21, 5:20] = 1
+        pred_masks[10:16, 11:15] = 2
+
+        evaluator = Panoptica_Evaluator(
+            expected_input=InputType.SEMANTIC,
+            instance_approximator=ConnectedComponentsInstanceApproximator(),
+            instance_matcher=NaiveThresholdMatching(),
+            segmentation_class_groups=SegmentationClassGroups(
+                {"Part": LabelPartGroup([1], [2], False)}
+            ),
+            global_metrics=[Metric.ASSD],
+        )
+
+        unit = evaluator.evaluate(pred_masks, ref_masks, voxelspacing=(1.0, 1.0))
+        scaled = evaluator.evaluate(pred_masks, ref_masks, voxelspacing=(2.0, 2.0))
+        # Doubling the spacing on every axis doubles all surface distances
+        self.assertGreater(unit["part"].global_bin_assd, 0.0)
+        self.assertAlmostEqual(
+            scaled["part"].global_bin_assd, 2 * unit["part"].global_bin_assd
+        )
+
     def test_no_global_metrics_set(self):
         """Test behavior when no global metrics are requested."""
         pred_masks, ref_masks = self.create_basic_masks()
