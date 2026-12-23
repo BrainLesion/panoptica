@@ -231,7 +231,7 @@ class Test_Part_Metrics_Global_MultiChannel(unittest.TestCase):
         channel_dsc = part_result.get_channel_metrics("dsc")
         if channel_dsc:
             # Empty part channels should be skipped
-            for channel_id, value in channel_dsc.items():
+            for _channel_id, value in channel_dsc.items():
                 self.assertFalse(np.isnan(value))
 
     def test_edge_case_metric_handling(self):

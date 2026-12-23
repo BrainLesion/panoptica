@@ -24,7 +24,7 @@ jobs:
       - name: Install lint tools
         run: python -m poetry install --only lint --no-root
       - name: Ruff lint
-        run: python -m poetry run ruff check panoptica/
+        run: python -m poetry run ruff check .
 
   format:
     runs-on: ubuntu-latest
@@ -40,7 +40,7 @@ jobs:
       - name: Install lint tools
         run: python -m poetry install --only lint --no-root
       - name: Ruff format check
-        run: python -m poetry run ruff format --check panoptica/
+        run: python -m poetry run ruff format --check .
 
   typecheck:
     runs-on: ubuntu-latest
