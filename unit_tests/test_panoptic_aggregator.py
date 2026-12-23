@@ -140,7 +140,7 @@ class Test_Panoptica_Aggregator(unittest.TestCase):
         aggregator.evaluate(b, a, "test_subject")
 
         # Read the resulting TSV file to verify rows
-        with open(str(output_test_dir), "r", encoding="utf8", newline="") as tsvfile:
+        with open(str(output_test_dir), encoding="utf8", newline="") as tsvfile:
             rd = csv.reader(tsvfile, delimiter="\t")
             rows = list(rd)
 
@@ -209,7 +209,7 @@ class Test_Panoptica_Aggregator(unittest.TestCase):
             )
             aggregator.evaluate(b, a, "vs_test", voxelspacing=voxelspacing)
 
-            with open(str(output_file), "r", encoding="utf8", newline="") as f:
+            with open(str(output_file), encoding="utf8", newline="") as f:
                 rows = list(csv.reader(f, delimiter="\t"))
             return rows
 
@@ -318,7 +318,7 @@ class Test_Panoptica_Aggregator(unittest.TestCase):
         try:
             aggregator.evaluate(pred, ref, "zero_tp_test")
 
-            with open(str(output_file), "r", encoding="utf8", newline="") as f:
+            with open(str(output_file), encoding="utf8", newline="") as f:
                 rows = list(csv.reader(f, delimiter="\t"))
 
             # 1 header + 1 master + 1 FN row for the unmatched reference.
@@ -389,7 +389,7 @@ class Test_Panoptica_Aggregator(unittest.TestCase):
         try:
             aggregator.evaluate(pred, ref, "partial_test", voxelspacing=(2.0, 2.0))
 
-            with open(str(output_file), "r", encoding="utf8", newline="") as f:
+            with open(str(output_file), encoding="utf8", newline="") as f:
                 rows = list(csv.reader(f, delimiter="\t"))
 
             # 1 header + 1 master + 1 matched row + 1 unmatched row
@@ -474,7 +474,7 @@ class Test_Panoptica_Aggregator(unittest.TestCase):
         try:
             aggregator.evaluate(pred, ref, "decision_reject_test")
 
-            with open(str(output_file), "r", encoding="utf8", newline="") as f:
+            with open(str(output_file), encoding="utf8", newline="") as f:
                 rows = list(csv.reader(f, delimiter="\t"))
 
             # 1 header + 1 master + 1 unmatched row (no matched rows)
@@ -538,7 +538,7 @@ class Test_Panoptica_Aggregator(unittest.TestCase):
         try:
             aggregator.evaluate(pred, ref, "all_matched_test")
 
-            with open(str(output_file), "r", encoding="utf8", newline="") as f:
+            with open(str(output_file), encoding="utf8", newline="") as f:
                 rows = list(csv.reader(f, delimiter="\t"))
 
             # 1 header + 1 master + 2 matched rows, no FN rows
@@ -807,7 +807,7 @@ class Test_Panoptica_Aggregator_Parallel_JSONL(unittest.TestCase):
     def _assert_jsonl_round_trip(self, expected_subjects: list[str]) -> None:
         # Each line must parse standalone — a torn / interleaved write
         # under concurrency would surface here as a JSONDecodeError.
-        with open(self.output_file, "r", encoding="utf8") as f:
+        with open(self.output_file, encoding="utf8") as f:
             records = [json.loads(line) for line in f if line.strip()]
         written = [r["subject_name"] for r in records]
         # No losses, no duplicates, exactly the submitted set.
