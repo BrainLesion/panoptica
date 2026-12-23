@@ -36,11 +36,64 @@ from panoptica.panoptica_pipeline import (
     _panoptic_evaluate_region_wise,
 )
 from pathlib import Path
+import inspect
+import warnings
 
 if TYPE_CHECKING:
     import torch
     import SimpleITK as sitk
     import nibabel as nib
+
+
+def _validate_metric_kwargs(
+    metric_kwargs: dict[Metric, dict] | None,
+) -> dict[Metric, dict]:
+    """Checks that every metric setting names an argument the metric function accepts.
+
+    Metric functions accept arbitrary ``**kwargs``, so a misspelled or unknown setting
+    would otherwise be silently ignored and the metric would use its default.
+    """
+    if metric_kwargs is None:
+        return {}
+    validated: dict[Metric, dict] = {}
+    if not isinstance(metric_kwargs, dict):
+        raise TypeError(
+            f"metric_kwargs must be a dict mapping Metric to a dict of settings, got {type(metric_kwargs)}"
+        )
+    for metric, settings in metric_kwargs.items():
+        if not isinstance(metric, Metric):
+            raise TypeError(f"metric_kwargs keys must be Metric, got {metric!r}")
+        if not isinstance(settings, dict):
+            raise TypeError(
+                f"metric_kwargs[{metric.name}] must be a dict of settings, got {type(settings)}"
+            )
+        parameters = [
+            p.name
+            for p in inspect.signature(
+                metric.value._metric_function
+            ).parameters.values()
+            if p.kind not in (p.VAR_POSITIONAL, p.VAR_KEYWORD)
+        ]
+        # The first four parameters are the arrays and instance indices, and the
+        # voxel spacing is set by evaluate(); neither can be set here.
+        supported = [p for p in parameters[4:] if p != "voxelspacing"]
+        unknown = sorted(set(settings) - set(supported))
+        if unknown:
+            raise ValueError(
+                f"metric_kwargs[{metric.name}]: unsupported setting(s) {unknown}. Supported: {supported}"
+            )
+        # Store a copy, so later changes to the caller's dict cannot bypass this
+        # validation, and convert numpy scalars to Python numbers so the settings
+        # can be saved to a YAML config.
+        validated[metric] = {
+            name: (
+                value.item()
+                if isinstance(value, (np.generic, np.ndarray)) and np.ndim(value) == 0
+                else value
+            )
+            for name, value in settings.items()
+        }
+    return validated
 
 
 class Panoptica_Evaluator(SupportsConfig):
@@ -61,6 +114,7 @@ class Panoptica_Evaluator(SupportsConfig):
         log_times: bool = False,
         verbose: bool = False,
         speed_toggles: PanopticaSpeedToggles | None = None,
+        metric_kwargs: dict[Metric, dict] | None = None,
     ) -> None:
         """Creates a Panoptica_Evaluator, that saves some parameters to be used for all subsequent evaluations
 
@@ -82,6 +136,7 @@ class Panoptica_Evaluator(SupportsConfig):
             log_times (bool): If true, will print the times for the different phases of the pipeline.
             verbose (bool): If true, will spit out more details than you want.
             log_intermediate_steps (bool): If true, will log the intermediate steps of the pipeline.
+            metric_kwargs (dict[Metric, dict] | None, optional): Settings passed to individual metrics, for both instance and global metrics, e.g. {Metric.NSD: {"threshold": 2.0}} sets the NSD tolerance (in the unit of voxelspacing). Unsupported setting names raise a ValueError. Matching metrics of the instance matcher are not affected. Defaults to None (metric defaults).
         """
 
         self.__expected_input = expected_input
@@ -94,6 +149,16 @@ class Panoptica_Evaluator(SupportsConfig):
             global_metrics = [Metric.DSC]
         self.__eval_metrics = instance_metrics
         self.__global_metrics = global_metrics
+        self.__metric_kwargs = _validate_metric_kwargs(metric_kwargs)
+        not_evaluated = [
+            m.name
+            for m in self.__metric_kwargs
+            if m not in instance_metrics and m not in global_metrics
+        ]
+        if not_evaluated:
+            warnings.warn(
+                f"metric_kwargs has settings for {not_evaluated}, which are not in instance_metrics or global_metrics, so they have no effect."
+            )
         self.__decision_metric = decision_metric
         self.__decision_threshold = decision_threshold
         self.__save_group_times = save_group_times
@@ -146,6 +211,7 @@ class Panoptica_Evaluator(SupportsConfig):
             "verbose": node.__verbose,
             "speed_toggles": node.__speed_toggles,
             "log_intermediate_steps": node.__log_intermediate_steps,
+            "metric_kwargs": node.__metric_kwargs,
         }
 
     @citation_reminder
@@ -361,6 +427,7 @@ class Panoptica_Evaluator(SupportsConfig):
                     label_group=label_group,
                     phase_timer=threshold_timer,
                     speed_toggles=self.__speed_toggles,
+                    metric_kwargs=self.__metric_kwargs,
                     **metadata,
                 )
 
@@ -585,6 +652,7 @@ class Panoptica_Evaluator(SupportsConfig):
                 phase_timer=phase_timer,
                 speed_toggles=self.__speed_toggles,
                 input_can_be_mutated=True,
+                metric_kwargs=self.__metric_kwargs,
                 **kwargs,
             )
         else:
@@ -607,6 +675,7 @@ class Panoptica_Evaluator(SupportsConfig):
                 phase_timer=phase_timer,
                 speed_toggles=self.__speed_toggles,
                 input_can_be_mutated=True,
+                metric_kwargs=self.__metric_kwargs,
                 **kwargs,
             )
         # Release the grouped pair now that the pipeline is done; without this the

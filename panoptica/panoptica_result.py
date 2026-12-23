@@ -452,6 +452,11 @@ class PanopticaResult:
         if metric not in self._global_metrics:
             raise MetricCouldNotBeComputedException(f"Global Metric {metric} not set")
 
+        # Spatial metrics (e.g. ASSD, HD95, NSD) need the voxel spacing, as for instance metrics
+        voxelspacing = self.metadata.get("voxelspacing")
+        # Settings for this metric from Panoptica_Evaluator(metric_kwargs=...)
+        settings = (self.metadata.get("metric_kwargs") or {}).get(metric, {})
+
         # Set THING_CHANNEL so it can be avoided during the part calculation
         #! Skipping channel 1 because that is not the right part + thing. That is only thing. We want part + thing evaluated and then the parts.
         THING_CHANNEL = 1
@@ -488,11 +493,15 @@ class PanopticaResult:
                         channel_result = metric(
                             reference_arr=ref_channel,
                             prediction_arr=pred_channel,
+                            voxelspacing=voxelspacing,
+                            **settings,
                         )
                 else:
                     channel_result = metric(
                         reference_arr=ref_channel,
                         prediction_arr=pred_channel,
+                        voxelspacing=voxelspacing,
+                        **settings,
                     )
 
                 channel_metrics.append(channel_result)
@@ -536,6 +545,8 @@ class PanopticaResult:
         return metric(
             reference_arr=ref_binary,
             prediction_arr=pred_binary,
+            voxelspacing=voxelspacing,
+            **settings,
         )
 
     def _add_metric(

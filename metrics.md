@@ -24,6 +24,26 @@ And most importantly, the panoptic metrics:
 
 These three original come from [arXiv: Panoptic Segmentation](https://arxiv.org/abs/1801.00868).
 
+### Metric settings
+Some metrics have settings, e.g. the tolerance `threshold` of NSD (in the unit of `voxelspacing`) or the border `connectivity` of the surface distance metrics. Set them once for an evaluator with `metric_kwargs`; they apply to both instance and global metrics:
+
+```python
+evaluator = Panoptica_Evaluator(
+    ...,
+    instance_metrics=[Metric.DSC, Metric.NSD],
+    metric_kwargs={Metric.NSD: {"threshold": 2.0}},
+)
+```
+
+or in a YAML config:
+
+```yaml
+metric_kwargs:
+  !Metric NSD: {threshold: 2.0}
+```
+
+Metrics without an entry use their defaults. An unsupported setting name raises a `ValueError`. The voxel spacing is not set here but with `evaluate(..., voxelspacing=...)`. The matching metric of the instance matcher is not affected.
+
 
 ---
 ### Missing a metric? Write us an [github: issue](https://github.com/BrainLesion/panoptica/issues/new?assignees=&labels=&projects=&template=feature_request.md&title=New_Metric:)
