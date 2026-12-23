@@ -73,7 +73,7 @@ class Test_RegionMatching(unittest.TestCase):
             unmatched_pair.reference_arr, unmatched_pair.n_ref_instances
         )
 
-        print(f"Matching successful!")
+        print("Matching successful!")
 
         self.assertTrue(True)
 
