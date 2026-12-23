@@ -191,7 +191,7 @@ class Test_Datatypes(unittest.TestCase):
                     self.assertEqual(d._matching_dilation, t._matching_dilation)
 
     def test_MetricZeroTPEdgeCaseHandling_config(self):
-        for iter in range(10):
+        for _iter in range(10):
             args = [random.choice(list(EdgeCaseResult)) for i in range(5)]
 
             t = MetricZeroTPEdgeCaseHandling(*args)
