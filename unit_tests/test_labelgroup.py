@@ -149,7 +149,7 @@ class Test_DefinitionOfSegmentationLabels(unittest.TestCase):
 
         keys = classgroups.keys()
         for i in range(1, 5):
-            self.assertTrue(f"group_{i-1}" in keys, f"not {i} in {keys}")
+            self.assertTrue(f"group_{i - 1}" in keys, f"not {i} in {keys}")
 
     def test_segmentationclassgroup_default(self):
         group1 = LabelGroup([1, 2, 3, 4, 5], single_instance=False)
@@ -197,7 +197,7 @@ class Test_DefinitionOfSegmentationLabels(unittest.TestCase):
 
         print(classgroups.has_defined_labels_for([1, 2, 3]))
 
-        for group_name, label_group in classgroups.items():
+        for _group_name, label_group in classgroups.items():
             arr_grouped = label_group(arr)
 
     def test_labelpartgroup_basic(self):
@@ -308,7 +308,7 @@ class Test_DefinitionOfSegmentationLabels(unittest.TestCase):
         for group_name, label_group in classgroups.items():
             arr_grouped = label_group(arr)
             labels = label_group.value_labels
-            labels = [l + 1 for l in labels]
+            labels = [label + 1 for label in labels]
             labels = sum(labels)
             self.assertEqual(
                 np.sum(arr_grouped), labels, (group_name, labels, arr_grouped)

@@ -57,7 +57,7 @@ class Test_TSVBackend_Direct(unittest.TestCase):
         existing = backend.prepare_for_append(["liver"], ["dice", "tp"])
         self.assertEqual(existing, [])
         self.assertTrue(self.path.exists())
-        with open(self.path, "r", encoding="utf8") as f:
+        with open(self.path, encoding="utf8") as f:
             self.assertEqual(f.read().strip(), "subject_name\tliver-dice\tliver-tp")
 
     def test_prepare_for_append_raises_on_header_mismatch(self):
@@ -120,7 +120,7 @@ class Test_TSVBackend_Direct(unittest.TestCase):
         # raise a contextual ValueError naming the file, row, subject, and
         # column
         self.path.write_text(
-            "subject_name\tliver-dice\tliver-tp\n" "subj_a\toops\t5.0\n",
+            "subject_name\tliver-dice\tliver-tp\nsubj_a\toops\t5.0\n",
             encoding="utf8",
         )
         backend = TSVBackend(self.path)
@@ -228,7 +228,7 @@ class Test_JSONLBackend_Direct(unittest.TestCase):
         aggregator.evaluate(b, a, "test_subject_0")
         aggregator.evaluate(b, a, "test_subject_1")
 
-        with open(self.path, "r", encoding="utf8") as f:
+        with open(self.path, encoding="utf8") as f:
             lines = [line for line in f if line.strip()]
         self.assertEqual(len(lines), 2)
         rec0 = json.loads(lines[0])
@@ -248,7 +248,7 @@ class Test_JSONLBackend_Direct(unittest.TestCase):
         a, b = _two_instance_arrays()
         aggregator.evaluate(b, a, "test_subject")
 
-        with open(self.path, "r", encoding="utf8") as f:
+        with open(self.path, encoding="utf8") as f:
             line = f.readline().strip()
         rec = json.loads(line)
         # Two matched instances → instances list of length 2
@@ -269,7 +269,7 @@ class Test_JSONLBackend_Direct(unittest.TestCase):
         pred[10:20, 10:20] = 1
         aggregator.evaluate(pred, ref, "partial_subject")
 
-        with open(self.path, "r", encoding="utf8") as f:
+        with open(self.path, encoding="utf8") as f:
             rec = json.loads(f.readline().strip())
         instances = rec["groups"]["ungrouped"]["reference_instances"]
         self.assertEqual(len(instances), 2)
@@ -897,7 +897,7 @@ class Test_JSONL_Write_Full_Instance_Ordering(unittest.TestCase):
         backend = JSONLBackend(self.path)
         backend.write_full(subj_names, value_dict, ["liver"], ["dice", "tp"])
 
-        with open(self.path, "r", encoding="utf8") as f:
+        with open(self.path, encoding="utf8") as f:
             record = json.loads(f.readline())
         inst_list = record["groups"]["liver"]["reference_instances"]
         # Ordered by inst_idx 0, 1, 2 — not by encounter order 2, 0, 1.
