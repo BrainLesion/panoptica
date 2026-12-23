@@ -671,9 +671,7 @@ class Test_Panoptica_Aggregator_Init_Locking_And_Lazy_Load(unittest.TestCase):
             m.__exit__.side_effect = lambda *a, n=name, **kw: order.append(f"exit:{n}")
             return m
 
-        return patch(
-            "panoptica.panoptica_aggregator.FileLock", side_effect=_factory
-        )
+        return patch("panoptica.panoptica_aggregator.FileLock", side_effect=_factory)
 
     def test_prepare_for_append_called_under_filelock(self):
         from unittest.mock import patch
