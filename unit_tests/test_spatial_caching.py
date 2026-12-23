@@ -12,7 +12,6 @@ from panoptica.metrics import Metric
 
 
 class Test_Spatial_Caching_Optimization(unittest.TestCase):
-
     def setUp(self):
         """Set up test data for spatial caching tests."""
         # Create flattened one-hot test data that will trigger spatial reshaping

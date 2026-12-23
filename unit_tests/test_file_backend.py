@@ -120,7 +120,7 @@ class Test_TSVBackend_Direct(unittest.TestCase):
         # raise a contextual ValueError naming the file, row, subject, and
         # column
         self.path.write_text(
-            "subject_name\tliver-dice\tliver-tp\n" "subj_a\toops\t5.0\n",
+            "subject_name\tliver-dice\tliver-tp\nsubj_a\toops\t5.0\n",
             encoding="utf8",
         )
         backend = TSVBackend(self.path)
