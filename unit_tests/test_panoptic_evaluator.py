@@ -199,10 +199,10 @@ class Test_Panoptica_Evaluator(unittest.TestCase):
         self.assertEqual(result.tp, 1)
         self.assertEqual(result.fp, 0)
         with self.assertRaises(MetricCouldNotBeComputedException):
-            result.sq
+            _ = result.sq
         # must be none because no IOU has been calculated
         with self.assertRaises(MetricCouldNotBeComputedException):
-            result.pq
+            _ = result.pq
         self.assertEqual(result.rq, 1.0)
 
     def test_simple_evaluation_ASSD(self):
