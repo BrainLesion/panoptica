@@ -71,9 +71,7 @@ class Test_PhaseTiming(unittest.TestCase):
 
                 # Every core phase must be present.
                 missing = EXPECTED_PHASE_KEYS - keys
-                self.assertFalse(
-                    missing, f"missing phase keys for {name}: {missing}"
-                )
+                self.assertFalse(missing, f"missing phase keys for {name}: {missing}")
 
                 # At least one per-metric key was recorded during global_metrics.
                 self.assertTrue(
