@@ -22,6 +22,8 @@ if _spec is not None:
 else:
     HAS_TORCH = False
 
+from panoptica import InputType, Panoptica_Evaluator
+from panoptica.metrics import Metric
 from panoptica.utils.citation_reminder import disable_citation_reminder
 from panoptica.utils.input_check_and_conversion.sanity_checker import (
     sanity_check_and_convert_to_array,
@@ -175,6 +177,33 @@ class Test_Input_Sanity_Checker_Sitk(unittest.TestCase):
         )
         self.assertEqual(checker, INPUTDTYPE.SITK)
         os.remove(test_nii_file)
+
+    def test_voxelspacing_follows_array_axes(self):
+        # Arrays are (z, y, x), SimpleITK spacing is (x, y, z).
+        # The prediction is the reference shifted by one slice of 5 mm along z.
+        ref_arr = np.zeros((8, 10, 12), dtype=np.uint8)
+        pred_arr = np.zeros_like(ref_arr)
+        ref_arr[2:5, 2:7, 3:9] = 1
+        pred_arr[3:6, 2:7, 3:9] = 1
+        ref_image = sitk.GetImageFromArray(ref_arr)
+        pred_image = sitk.GetImageFromArray(pred_arr)
+        ref_image.SetSpacing((0.25, 0.5, 5.0))
+        pred_image.SetSpacing((0.25, 0.5, 5.0))
+
+        (_, metadata), checker = sanity_check_and_convert_to_array(
+            pred_image, ref_image
+        )
+        self.assertEqual(checker, INPUTDTYPE.SITK)
+        self.assertEqual(metadata["voxelspacing"], (5.0, 0.5, 0.25))
+
+        evaluator = Panoptica_Evaluator(
+            expected_input=InputType.MATCHED_INSTANCE,
+            instance_metrics=[Metric.CEDI, Metric.HD],
+            global_metrics=[],
+        )
+        result = evaluator.evaluate(pred_image, ref_image)["ungrouped"]
+        self.assertAlmostEqual(result.sq_cedi, 5.0)
+        self.assertAlmostEqual(result.sq_hd, 5.0)
 
     @mock.patch.object(
         INPUTDTYPE.SITK.value, "are_requirements_fulfilled", return_value=False
