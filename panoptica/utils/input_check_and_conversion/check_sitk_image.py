@@ -133,7 +133,9 @@ class SITKImageChecker(_InputDataTypeChecker):
         return sitk.GetArrayFromImage(image)
 
     def extract_metadata_from_image(self, image: sitk.Image) -> dict:
+        # SimpleITK orders axes (x, y, z), but GetArrayFromImage returns (z, y, x),
+        # so the spacing is reversed to match the axes of the converted array.
         metadata = {
-            "voxelspacing": image.GetSpacing(),
+            "voxelspacing": image.GetSpacing()[::-1],
         }
         return metadata
