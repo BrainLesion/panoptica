@@ -6,7 +6,7 @@
 # correctly, which a lightweight pre-commit environment doesn't provide.
 repos:
   - repo: https://github.com/astral-sh/ruff-pre-commit
-    rev: v0.11.0
+    rev: v0.17.8
     hooks:
       - id: ruff
         args: [--fix]
